@@ -148,6 +148,13 @@ export function OrderStatusView({
           `Table ${order.tableNumber} — head to your table, staff is on the way.`,
           `order-status-${order.id}`
         );
+      } else if (next.status === 'served' && statusRef.current !== 'served') {
+        vibrateIfSupported([200, 100, 200]);
+        showBrowserNotification(
+          'Your order has been served 🍽️',
+          `Table ${order.tableNumber} — enjoy your meal! Tap to rate your order.`,
+          `order-status-${order.id}`
+        );
       }
       statusRef.current = next.status;
       setOrder((prev) => (prev.status === next.status && prev.servedAt === next.served_at ? prev : { ...prev, status: next.status, servedAt: next.served_at }));

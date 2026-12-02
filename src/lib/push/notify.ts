@@ -31,7 +31,7 @@ function configurePush(): boolean {
 const pushConfigured = configurePush();
 
 // What the guest's phone shows for each order status change. 'placed'
-// (they just did that) and 'served' (staff is at the table) send nothing.
+// (they just did that) sends nothing.
 const ORDER_STATUS_PUSH: Partial<Record<OrderStatus, (table: string) => { title: string; body: string }>> = {
   preparing: (table) => ({
     title: 'Your order is being prepared 🍳',
@@ -40,6 +40,10 @@ const ORDER_STATUS_PUSH: Partial<Record<OrderStatus, (table: string) => { title:
   ready: (table) => ({
     title: 'Your order is ready! 🔔',
     body: `Table ${table} — head to your table, staff is on the way.`,
+  }),
+  served: (table) => ({
+    title: 'Your order has been served 🍽️',
+    body: `Table ${table} — enjoy your meal! Tap to rate your order.`,
   }),
 };
 
