@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import Link from 'next/link';
 import { useCart } from '@/lib/cart/CartContext';
+import { usePricesVisible } from '@/lib/prices/PricesContext';
 import { formatPrice } from '@/lib/format';
 import { placeOrder } from '@/lib/actions/orders';
 import { primeAudio, requestNotificationPermission } from '@/lib/alerts';
@@ -63,6 +64,7 @@ function GuestNameEditor({
 export function CartReview({ tableNumber }: { tableNumber: string }) {
   const { lines, updateQuantity, removeLine, totalPrice, guestId, guestName, setGuestName } = useCart();
   const [isPending, startTransition] = useTransition();
+  const showPrices = usePricesVisible();
   const [error, setError] = useState<string | null>(null);
 
   const tableLabel = `T-${tableNumber}`;
@@ -228,9 +230,11 @@ export function CartReview({ tableNumber }: { tableNumber: string }) {
               </div>
 
               {/* Price highlighted in bold orange */}
-              <span className="text-base sm:text-lg font-black text-[#f97316]">
-                {formatPrice(line.unitPrice * line.quantity)}
-              </span>
+              {showPrices ? (
+                <span className="text-base sm:text-lg font-black text-[#f97316]">
+                  {formatPrice(line.unitPrice * line.quantity)}
+                </span>
+              ) : null}
             </div>
 
             {/* Added by guest attribution */}
@@ -257,6 +261,7 @@ export function CartReview({ tableNumber }: { tableNumber: string }) {
           page and do reach the kitchen. */}
 
       {/* Bill summary card */}
+      {showPrices ? (
       <div className="rounded-2xl border border-white/[0.07] bg-[#121215] p-4 space-y-2.5 shadow-md">
         <div className="flex items-center justify-between text-xs sm:text-sm">
           <span className="text-zinc-400 font-medium">Subtotal ({lines.reduce((n, l) => n + l.quantity, 0)} items)</span>
@@ -271,6 +276,7 @@ export function CartReview({ tableNumber }: { tableNumber: string }) {
           <span className="text-lg font-black text-[#f97316]">{formatPrice(finalTotal)}</span>
         </div>
       </div>
+      ) : null}
 
       {error ? (
         <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-rose-400 pt-1">
@@ -290,9 +296,11 @@ export function CartReview({ tableNumber }: { tableNumber: string }) {
           <span className="text-base tracking-wide">
             {isPending ? 'Placing order…' : 'Place order'}
           </span>
-          <span className="text-base font-black">
-            {formatPrice(finalTotal)}
-          </span>
+          {showPrices ? (
+            <span className="text-base font-black">
+              {formatPrice(finalTotal)}
+            </span>
+          ) : null}
         </button>
       </div>
 

@@ -5,6 +5,7 @@ import Image from 'next/image';
 import type { MenuItem, MenuSection } from '@/types/menu';
 import { OrderFrame } from './OrderShell';
 import { MenuItemRow } from './MenuItemRow';
+import { usePricesVisible } from '@/lib/prices/PricesContext';
 import { HeroVideoHeader } from './HeroVideoHeader';
 import { MainCategoryCards } from './MainCategoryCards';
 import { SubcategoryRail } from './SubcategoryRail';
@@ -69,6 +70,7 @@ export function MenuBrowser({
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const showPrices = usePricesVisible();
 
   // Flat list of matching items (not grouped into category cards) so search
   // renders as a lightweight suggestions dropdown right under the search
@@ -378,11 +380,13 @@ export function MenuBrowser({
                         <p className="truncate text-sm sm:text-base font-bold text-zinc-100">{item.name}</p>
                         <p className="truncate text-xs font-semibold text-zinc-400">{categoryName}</p>
                       </div>
-                      <span className="shrink-0 text-xs sm:text-sm font-extrabold text-amber-400">
-                        {item.variants.length > 0
-                          ? `From ${formatPrice(Math.min(...item.variants.map((v) => v.price)))}`
-                          : formatPrice(item.price)}
-                      </span>
+                      {showPrices ? (
+                        <span className="shrink-0 text-xs sm:text-sm font-extrabold text-amber-400">
+                          {item.variants.length > 0
+                            ? `From ${formatPrice(Math.min(...item.variants.map((v) => v.price)))}`
+                            : formatPrice(item.price)}
+                        </span>
+                      ) : null}
                     </button>
                   ))
                 )}

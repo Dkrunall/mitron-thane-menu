@@ -117,6 +117,28 @@ export async function setPartyMenuEnabled(enabled: boolean): Promise<ActionResul
   });
 }
 
+/** The admin switch: show prices on customer screens or hide them. Prices
+ *  stay in the menu and on every order either way. */
+export async function setShowPrices(show: boolean): Promise<ActionResult> {
+  return withSafeErrors(async () => {
+    if (typeof show !== 'boolean') throw new ActionError('Invalid setting.');
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from('app_settings')
+      .update({ show_prices: show, updated_at: new Date().toISOString() })
+      .eq('id', true);
+    if (error) {
+      // Column missing: 0020_show_prices.sql hasn't been run yet.
+      if (error.code === '42703' || error.code === 'PGRST204') {
+        throw new ActionError('Run 0020_show_prices.sql in Supabase first, then try again.');
+      }
+      throw error;
+    }
+    revalidatePath('/admin/menu');
+    revalidatePath('/order', 'layout');
+  });
+}
+
 // ── Menu items ───────────────────────────────────────────────────────────
 
 export interface MenuItemVariantInput {

@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { CartProvider, useCart } from '@/lib/cart/CartContext';
 import { formatPrice } from '@/lib/format';
+import { usePricesVisible } from '@/lib/prices/PricesContext';
 
 function CartBar({ tableNumber }: { tableNumber: string }) {
   const { totalItems, totalPrice } = useCart();
+  const showPrices = usePricesVisible();
   if (totalItems === 0) return null;
 
   return (
@@ -23,7 +25,7 @@ function CartBar({ tableNumber }: { tableNumber: string }) {
               Review Cart
             </span>
             <span className="whitespace-nowrap text-sm sm:text-base font-black text-black tracking-tight">
-              {formatPrice(totalPrice)}
+              {showPrices ? formatPrice(totalPrice) : `${totalItems} item${totalItems === 1 ? '' : 's'}`}
             </span>
           </div>
         </div>

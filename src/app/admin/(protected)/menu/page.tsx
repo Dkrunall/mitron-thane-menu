@@ -5,6 +5,8 @@ import { requireManagerOrRedirect } from '@/lib/actions/requireManager';
 import { CategoryCard } from '@/components/admin/CategoryCard';
 import { CategoryForm } from '@/components/admin/CategoryForm';
 import { BeverageMenuSwitch } from '@/components/admin/BeverageMenuSwitch';
+import { ShowPricesSwitch } from '@/components/admin/ShowPricesSwitch';
+import { getShowPrices } from '@/lib/data/showPrices';
 import type { BeverageMenu } from '@/types/database';
 import type { MenuSection } from '@/types/menu';
 
@@ -24,7 +26,11 @@ function sectionsForMenu(sections: MenuSection[], menu: BeverageMenu | null): Me
 export default async function AdminMenuPage() {
   await requireManagerOrRedirect();
   const supabase = await createClient();
-  const [sections, activeMenu] = await Promise.all([getMenuSections(), getActiveBeverageMenu(supabase)]);
+  const [sections, activeMenu, showPrices] = await Promise.all([
+    getMenuSections(),
+    getActiveBeverageMenu(supabase),
+    getShowPrices(supabase),
+  ]);
   const totalItems = sections.reduce(
     (n, s) => n + s.categories.reduce((m, c) => m + c.items.length, 0),
     0
@@ -50,6 +56,7 @@ export default async function AdminMenuPage() {
       </div>
 
       <BeverageMenuSwitch partyEnabled={activeMenu === 'party'} />
+      <ShowPricesSwitch showPrices={showPrices} />
 
       <div className="rounded-2xl border border-white/10 bg-[#121215] p-4 sm:p-5 shadow-xl">
         <h2 className="mb-3 text-xs font-bold tracking-wider text-[#ff8a3d] uppercase">Create New Category</h2>

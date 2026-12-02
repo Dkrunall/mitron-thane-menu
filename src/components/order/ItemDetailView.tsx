@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import type { MenuItem } from '@/types/menu';
 import { useCart } from '@/lib/cart/CartContext';
+import { usePricesVisible } from '@/lib/prices/PricesContext';
 import { formatPrice } from '@/lib/format';
 import { FssaiDietaryIcon } from './DietaryBadge';
 import { isValidImageSrc } from '@/lib/imageUrl';
@@ -26,6 +27,7 @@ export function ItemDetailView({
     item.variants.length > 0 ? item.variants[0].id : null
   );
   const [quantity, setQuantity] = useState(1);
+  const showPrices = usePricesVisible();
   const [notes, setNotes] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -160,9 +162,11 @@ export function ItemDetailView({
                   <span className={`text-sm font-extrabold ${isSelected ? 'text-black' : 'text-zinc-100'}`}>
                     {variant.label}
                   </span>
-                  <span className={`text-xs font-black ${isSelected ? 'text-black/80' : 'text-zinc-400'}`}>
-                    {formatPrice(variant.price)}
-                  </span>
+                  {showPrices ? (
+                    <span className={`text-xs font-black ${isSelected ? 'text-black/80' : 'text-zinc-400'}`}>
+                      {formatPrice(variant.price)}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -239,9 +243,11 @@ export function ItemDetailView({
               <span>Add {quantity} to cart</span>
             )}
           </span>
-          <span className="text-base font-black">
-            {formatPrice(totalPrice)}
-          </span>
+          {showPrices ? (
+            <span className="text-base font-black">
+              {formatPrice(totalPrice)}
+            </span>
+          ) : null}
         </button>
       </div>
     </div>

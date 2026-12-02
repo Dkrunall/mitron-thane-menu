@@ -404,11 +404,13 @@ export interface Database {
         Row: {
           id: boolean;
           party_menu_enabled: boolean;
+          show_prices: boolean;
           updated_at: string;
         };
         Insert: {
           id?: boolean;
           party_menu_enabled?: boolean;
+          show_prices?: boolean;
           updated_at?: string;
         };
         Update: Partial<Database['public']['Tables']['app_settings']['Insert']>;

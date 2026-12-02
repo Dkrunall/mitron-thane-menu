@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useRefetchOnFocus } from '@/lib/useRefetchOnFocus';
 import { formatPrice } from '@/lib/format';
+import { usePricesVisible } from '@/lib/prices/PricesContext';
 import {
   getNotificationPermission,
   isNotificationSupported,
@@ -118,6 +119,7 @@ export function OrderStatusView({
   const statusRef = useRef(order.status);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported' | null>(null);
   const [liveRunningTotal, setLiveRunningTotal] = useState(runningTotal);
+  const showPrices = usePricesVisible();
 
   const tableLabel = `T-${order.tableNumber}`;
   const shortOrderId = order.id.replace(/-/g, '').slice(0, 4).toUpperCase();
@@ -379,15 +381,18 @@ export function OrderStatusView({
                 </div>
               </div>
 
-              <span className="text-sm sm:text-base font-black text-[#f97316] shrink-0 ml-3">
-                {formatPrice(item.priceAtOrder * item.quantity)}
-              </span>
+              {showPrices ? (
+                <span className="text-sm sm:text-base font-black text-[#f97316] shrink-0 ml-3">
+                  {formatPrice(item.priceAtOrder * item.quantity)}
+                </span>
+              ) : null}
             </div>
           ))}
         </div>
       </div>
 
       {/* Bill summary & running total */}
+      {showPrices ? (
       <div className="rounded-2xl border border-white/[0.07] bg-[#121215] p-4 space-y-2 shadow-md">
         <div className="flex items-center justify-between">
           <span className="text-xs sm:text-sm font-medium text-zinc-400">Order Total</span>
@@ -401,6 +406,7 @@ export function OrderStatusView({
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {/* Service Request Buttons (Call for service / Request Bill) */}
       <div className="pt-1">
