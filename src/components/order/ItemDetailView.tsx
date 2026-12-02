@@ -23,36 +23,49 @@ export function ItemDetailView({
 }) {
   const router = useRouter();
   const { addLine } = useCart();
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    item.variants.length > 0 ? item.variants[0].id : null
-  );
-  const [quantity, setQuantity] = useState(1);
+  // One quantity per serving size (e.g. 2 Glass + 1 Bottle), or a single
+  // one keyed '' for items without sizes. Everything starts at 0.
+  const options: { key: string; variantId: string | null; label: string | null; price: number }[] =
+    item.variants.length > 0
+      ? item.variants.map((v) => ({ key: v.id, variantId: v.id, label: v.label, price: v.price }))
+      : [{ key: '', variantId: null, label: null, price: item.price }];
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const showPrices = usePricesVisible();
   const [notes, setNotes] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedVariant = item.variants.find((v) => v.id === selectedVariantId) ?? null;
-  const currentPrice = selectedVariant ? selectedVariant.price : item.price;
-  const totalPrice = currentPrice * quantity;
+  const qty = (key: string) => quantities[key] ?? 0;
+  const setQty = (key: string, next: number) =>
+    setQuantities((prev) => ({ ...prev, [key]: Math.max(0, Math.min(50, next)) }));
+  const chosen = options.filter((o) => qty(o.key) > 0);
+  const totalQuantity = chosen.reduce((n, o) => n + qty(o.key), 0);
+  const totalPrice = chosen.reduce((n, o) => n + o.price * qty(o.key), 0);
 
   async function handleAddToCart() {
-    if (isAdding || !item.isAvailable) return;
+    if (isAdding || !item.isAvailable || totalQuantity === 0) return;
     setIsAdding(true);
     setError(null);
 
-    const ok = await addLine({
-      menuItemId: item.id,
-      menuItemName: item.name,
-      categoryName,
-      variantId: selectedVariant?.id ?? null,
-      variantLabel: selectedVariant?.label ?? null,
-      unitPrice: currentPrice,
-      quantity,
-      notes,
-      imageUrl: item.imageUrl,
-    });
+    // One cart line per serving size chosen.
+    let ok = true;
+    for (const option of chosen) {
+      ok = await addLine({
+        menuItemId: item.id,
+        menuItemName: item.name,
+        categoryName,
+        variantId: option.variantId,
+        variantLabel: option.label,
+        unitPrice: option.price,
+        quantity: qty(option.key),
+        notes,
+        imageUrl: item.imageUrl,
+      });
+      if (!ok) break;
+      // Added: don't add this size again if the guest retries after an error.
+      setQty(option.key, 0);
+    }
 
     setIsAdding(false);
     if (ok) {
@@ -139,66 +152,48 @@ export function ItemDetailView({
         ) : null}
       </div>
 
-      {/* SERVING SIZE (Variants) matching reference design */}
-      {item.variants.length > 0 ? (
-        <div className="space-y-2.5 pt-1">
-          <p className="text-[11px] font-bold tracking-widest text-[#857d74] uppercase">
-            Serving Size
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {item.variants.map((variant) => {
-              const isSelected = selectedVariantId === variant.id;
-              return (
-                <button
-                  key={variant.id}
-                  type="button"
-                  onClick={() => setSelectedVariantId(variant.id)}
-                  className={`rounded-2xl p-3.5 flex flex-col items-start gap-1 transition-all cursor-pointer text-left ${
-                    isSelected
-                      ? 'bg-[linear-gradient(135deg,#ff5722_0%,#e91e63_100%)] text-black shadow-[0_4px_18px_rgba(255,87,34,0.35)] ring-1 ring-white/20'
-                      : 'bg-[#141418] border border-white/[0.08] text-white hover:border-white/20 hover:bg-[#181820]'
-                  }`}
-                >
-                  <span className={`text-sm font-extrabold ${isSelected ? 'text-black' : 'text-zinc-100'}`}>
-                    {variant.label}
-                  </span>
-                  {showPrices ? (
-                    <span className={`text-xs font-black ${isSelected ? 'text-black/80' : 'text-zinc-400'}`}>
-                      {formatPrice(variant.price)}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {/* QUANTITY Stepper matching reference design */}
+      {/* Quantity: one stepper per serving size (or one for the item) */}
       <div className="space-y-2.5 pt-1">
         <p className="text-[11px] font-bold tracking-widest text-[#857d74] uppercase">
-          Quantity
+          {item.variants.length > 0 ? 'Choose size & quantity' : 'Quantity'}
         </p>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#121215] p-2 inline-flex items-center gap-3.5 shadow-inner">
-          <button
-            type="button"
-            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1c1d22] text-zinc-300 hover:bg-white/10 active:scale-90 text-base font-bold transition-all cursor-pointer"
-            aria-label="Decrease quantity"
-          >
-            −
-          </button>
-          <span className="w-6 text-center text-sm sm:text-base font-bold text-white">
-            {quantity}
-          </span>
-          <button
-            type="button"
-            onClick={() => setQuantity((q) => q + 1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#ff6830] text-black active:scale-90 text-base font-bold shadow-[0_2px_10px_rgba(255,104,48,0.4)] transition-all cursor-pointer"
-            aria-label="Increase quantity"
-          >
-            +
-          </button>
+        <div className="space-y-2.5">
+          {options.map((option) => {
+            const count = qty(option.key);
+            return (
+              <div
+                key={option.key}
+                className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition-all ${
+                  count > 0 ? 'border-[#ff6830]/60 bg-[#ff6830]/10' : 'border-white/[0.08] bg-[#121215]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-zinc-100">{option.label ?? item.name}</p>
+                  {showPrices ? <p className="text-xs font-black text-zinc-400">{formatPrice(option.price)}</p> : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setQty(option.key, count - 1)}
+                    disabled={count === 0}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1c1d22] text-zinc-300 hover:bg-white/10 active:scale-90 text-base font-bold transition-all cursor-pointer disabled:opacity-40"
+                    aria-label={`Fewer ${option.label ?? ''}`.trim()}
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center text-base font-bold text-white">{count}</span>
+                  <button
+                    type="button"
+                    onClick={() => setQty(option.key, count + 1)}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#ff6830] text-black active:scale-90 text-base font-bold shadow-[0_2px_10px_rgba(255,104,48,0.4)] transition-all cursor-pointer"
+                    aria-label={`More ${option.label ?? ''}`.trim()}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -227,7 +222,7 @@ export function ItemDetailView({
       <div className="pt-2">
         <button
           type="button"
-          disabled={isAdding || !item.isAvailable}
+          disabled={isAdding || !item.isAvailable || totalQuantity === 0}
           onClick={handleAddToCart}
           className="w-full rounded-2xl bg-[linear-gradient(90deg,#ff6830_0%,#ef3b50_55%,#db2777_100%)] py-4 px-6 text-black font-extrabold flex items-center justify-between shadow-[0_12px_36px_rgba(239,59,80,0.45)] transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 cursor-pointer"
         >
@@ -240,10 +235,10 @@ export function ItemDetailView({
             ) : isAdding ? (
               <span>Adding to cart…</span>
             ) : (
-              <span>Add {quantity} to cart</span>
+              <span>{totalQuantity === 0 ? 'Choose quantity' : `Add ${totalQuantity} to cart`}</span>
             )}
           </span>
-          {showPrices ? (
+          {showPrices && totalQuantity > 0 ? (
             <span className="text-base font-black">
               {formatPrice(totalPrice)}
             </span>
