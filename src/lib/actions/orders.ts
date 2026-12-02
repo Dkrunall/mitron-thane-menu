@@ -105,33 +105,73 @@ async function placeOrderUnsafe(tableNumber: string) {
     });
   }
 
-  const { data: order, error: orderError } = await supabase
-    .from('orders')
-    .insert({ table_id: table.id })
-    .select('id')
-    .single();
-  if (orderError) throw orderError;
+  // place_order() (0018_place_order_rpc.sql) creates the order from exactly
+  // these cart rows in one transaction, re-pricing every line in the
+  // database and deleting the rows it used — so a concurrent guest's later
+  // add survives for their next order, and a double-tap can't order twice.
+  // Guests can't insert orders/order_items directly any more.
+  const cartIds = cartRows.map((r) => r.id);
+  const { data: orderId, error: rpcError } = await supabase.rpc('place_order', {
+    p_table_number: tableNumber,
+    p_cart_item_ids: cartIds,
+  });
 
-  const { error: insertItemsError } = await supabase
-    .from('order_items')
-    .insert(orderItemsToInsert.map((i) => ({ ...i, order_id: order.id })));
-  if (insertItemsError) throw insertItemsError;
-
-  // Clear exactly the cart rows this order was built from — not a blanket
-  // "everything at this table_id" delete, so anything a concurrent guest
-  // added after the SELECT above survives for their next order instead of
-  // being silently wiped. Every phone still on the menu/cart screens for
-  // this table sees the removal live via their cart_items realtime
-  // subscription (see CartContext).
-  await supabase.from('cart_items').delete().in('id', cartRows.map((r) => r.id));
+  let newOrderId: string;
+  if (!rpcError) {
+    newOrderId = orderId;
+  } else if (rpcError.code === 'PGRST202') {
+    // place_order() isn't in the database yet (migration 0018 not run):
+    // the old direct-insert path still works until it is. Remove this
+    // fallback once 0018 is applied everywhere.
+    newOrderId = await insertOrderDirectly(supabase, table.id, orderItemsToInsert, cartIds);
+  } else {
+    throw placeOrderRpcError(rpcError);
+  }
 
   // Background push to staff phones (Live Orders shows the same alert
   // in-page while it's open; matching tag collapses the two).
   notifyStaff({
     title: `New order — Table ${tableNumber}`,
     body: orderItemsToInsert.map((i) => `${i.quantity}× ${itemById.get(i.menu_item_id)?.name ?? 'Item'}`).join(', '),
-    tag: `new-order-${order.id}`,
+    tag: `new-order-${newOrderId}`,
   });
 
-  redirect(`/order/status?table=${tableNumber}&order=${order.id}`);
+  redirect(`/order/status?table=${tableNumber}&order=${newOrderId}`);
+}
+
+const RPC_ERROR_MESSAGES: Record<string, string> = {
+  table_unavailable: 'This table is not available. Please ask a staff member.',
+  // Another guest at the table just sent these same items.
+  cart_empty: 'This order was just sent from another phone at your table.',
+  item_unavailable: 'One of the items in your cart is no longer available. Please review your cart.',
+  menu_changed:
+    'The drinks menu has changed since you added some drinks. Please remove them from your cart and add them again from the current menu.',
+};
+
+function placeOrderRpcError(error: { message: string }): Error {
+  const message = RPC_ERROR_MESSAGES[error.message];
+  return message ? new ActionError(message) : Object.assign(new Error('place_order failed'), { cause: error });
+}
+
+/** Pre-0018 path: only used while place_order() doesn't exist yet. */
+async function insertOrderDirectly(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tableId: string,
+  items: { menu_item_id: string; variant_id: string | null; quantity: number; notes: string | null; price_at_order: number }[],
+  cartIds: string[]
+): Promise<string> {
+  const { data: order, error: orderError } = await supabase
+    .from('orders')
+    .insert({ table_id: tableId })
+    .select('id')
+    .single();
+  if (orderError) throw orderError;
+
+  const { error: insertItemsError } = await supabase
+    .from('order_items')
+    .insert(items.map((i) => ({ ...i, order_id: order.id })));
+  if (insertItemsError) throw insertItemsError;
+
+  await supabase.from('cart_items').delete().in('id', cartIds);
+  return order.id;
 }

@@ -403,6 +403,10 @@ export interface Database {
         Args: Record<string, never>;
         Returns: boolean;
       };
+      place_order: {
+        Args: { p_table_number: string; p_cart_item_ids: string[] };
+        Returns: string;
+      };
     };
     Enums: {
       order_status: OrderStatus;
