@@ -3,6 +3,7 @@
 import { throwIfActionError } from '@/lib/actions/errors';
 import { useState, useTransition } from 'react';
 import { createMenuItem, updateMenuItem, type MenuItemInput, type MenuItemVariantInput } from '@/lib/actions/menu';
+import { KNOWN_ALLERGENS } from '@/lib/allergens';
 import type { DietaryType } from '@/types/database';
 import { CloseIcon } from '@/components/icons';
 
@@ -36,6 +37,9 @@ export function MenuItemForm({
   const [isAvailable, setIsAvailable] = useState(initial?.isAvailable ?? true);
   const [sortOrder, setSortOrder] = useState(initial?.sortOrder ?? 0);
   const [variants, setVariants] = useState<MenuItemVariantInput[]>(initial?.variants ?? []);
+  const [allergens, setAllergens] = useState<string[]>(initial?.allergens ?? []);
+  const toggleAllergen = (a: string) =>
+    setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -60,6 +64,7 @@ export function MenuItemForm({
       imageUrl,
       dietaryType: dietaryType || null,
       isAlcoholic,
+      allergens,
       isAvailable,
       sortOrder,
       variants,
@@ -164,6 +169,23 @@ export function MenuItemForm({
             />
             Available
           </label>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-white/5 bg-black/30 p-3">
+        <p className="mb-2 text-xs font-bold text-zinc-300">Allergens (icons on the printed menu)</p>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {KNOWN_ALLERGENS.map((a) => (
+            <label key={a} className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allergens.includes(a)}
+                onChange={() => toggleAllergen(a)}
+                className="accent-[#ff8a3d] h-4 w-4 rounded cursor-pointer"
+              />
+              {a}
+            </label>
+          ))}
         </div>
       </div>
 

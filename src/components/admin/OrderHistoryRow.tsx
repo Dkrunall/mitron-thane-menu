@@ -52,6 +52,7 @@ export function OrderHistoryRow({ order, sittingLabel }: { order: OrderHistoryEn
                 <span className="font-extrabold text-[#ff8a3d]">{item.quantity}×</span>{' '}
                 <span className="font-bold text-zinc-100">{item.menuItemName}</span>
                 {item.variantLabel ? <span className="text-zinc-400 font-medium"> ({item.variantLabel})</span> : null}
+                {item.addons ? <span className="text-[#ff8a3d] font-semibold"> + {item.addons}</span> : null}
                 {item.notes ? <p className="text-[11px] text-[#f37540]/90 italic font-medium">&ldquo;{item.notes}&rdquo;</p> : null}
               </div>
               <span className="font-extrabold text-[#f97316]">{formatPrice(item.priceAtOrder * item.quantity)}</span>

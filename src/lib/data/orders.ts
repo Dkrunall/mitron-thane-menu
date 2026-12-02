@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import type { OrderStatus } from '@/types/database';
+import { addonLabels } from '@/lib/orderAddons';
 
 export interface OrderItemView {
   id: string;
@@ -8,6 +9,8 @@ export interface OrderItemView {
   quantity: number;
   notes: string | null;
   priceAtOrder: number;
+  /** "Chicken, Seafood" — add-ons on this line (price already in priceAtOrder). */
+  addons: string;
 }
 
 export interface OrderView {
@@ -35,7 +38,7 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
 
   const { data: items, error: itemsError } = await supabase
     .from('order_items')
-    .select('id, quantity, notes, price_at_order, menu_items(name), menu_item_variants(label)')
+    .select('id, quantity, notes, price_at_order, addons, menu_items(name), menu_item_variants(label)')
     .eq('order_id', orderId);
   if (itemsError) throw itemsError;
 
@@ -52,6 +55,7 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
       quantity: i.quantity,
       notes: i.notes,
       priceAtOrder: Number(i.price_at_order),
+      addons: addonLabels(i.addons),
     })),
   };
 }

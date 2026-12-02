@@ -372,8 +372,10 @@ export function OrderStatusView({
                   <p className="text-sm sm:text-base font-bold text-white truncate">
                     {item.menuItemName}
                   </p>
-                  {item.variantLabel ? (
-                    <p className="text-xs text-zinc-400 font-normal">{item.variantLabel}</p>
+                  {item.variantLabel || item.addons ? (
+                    <p className="text-xs text-zinc-400 font-normal">
+                      {[item.variantLabel, item.addons ? `+ ${item.addons}` : null].filter(Boolean).join(' ')}
+                    </p>
                   ) : null}
                   {item.notes ? (
                     <p className="text-xs italic text-zinc-400">&ldquo;{item.notes}&rdquo;</p>

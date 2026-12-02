@@ -7,6 +7,13 @@ export interface MenuItemVariant {
   sortOrder: number;
 }
 
+/** An extra a guest can add to a dish (e.g. + Chicken 50), from menu_addons. */
+export interface MenuAddon {
+  id: string;
+  label: string;
+  price: number;
+}
+
 export interface MenuItem {
   id: string;
   categoryId: string;
@@ -19,8 +26,10 @@ export interface MenuItem {
   isAvailable: boolean;
   sortOrder: number;
   variants: MenuItemVariant[];
-  /** Parsed from the description's "Contains: ..." suffix — see lib/allergens.ts. */
+  /** Allergen icons from the printed menu (Gluten, Dairy, Nuts, ...). */
   allergens: string[];
+  /** Extras offered on this dish: its category's add-ons plus its own. */
+  addons: MenuAddon[];
 }
 
 export interface MenuCategory {

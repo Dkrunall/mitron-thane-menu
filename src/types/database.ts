@@ -14,6 +14,11 @@ export type AdminRole = 'manager' | 'kitchen' | 'captain';
 export type DietaryType = 'veg' | 'non_veg' | 'egg' | 'seafood';
 export type ServiceRequestType = 'call_waiter' | 'request_bill';
 export type ServiceRequestStatus = 'pending' | 'acknowledged';
+/** An add-on as charged on one order line (order_items.addons). */
+export interface OrderLineAddon {
+  label: string;
+  price: number;
+}
 /** Which beverage menu a category belongs to; null = always shown (Food). */
 export type BeverageMenu = 'all_day' | 'party';
 
@@ -76,6 +81,7 @@ export interface Database {
           is_alcoholic: boolean;
           is_available: boolean;
           sort_order: number;
+          allergens: string[];
           created_at: string;
         };
         Insert: {
@@ -89,6 +95,7 @@ export interface Database {
           is_alcoholic?: boolean;
           is_available?: boolean;
           sort_order?: number;
+          allergens?: string[];
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['menu_items']['Insert']>;
@@ -166,6 +173,7 @@ export interface Database {
           notes: string | null;
           price_at_order: number;
           status: OrderStatus;
+          addons: OrderLineAddon[];
           created_at: string;
         };
         Insert: {
@@ -177,6 +185,7 @@ export interface Database {
           notes?: string | null;
           price_at_order: number;
           status?: OrderStatus;
+          addons?: OrderLineAddon[];
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['order_items']['Insert']>;
@@ -253,6 +262,8 @@ export interface Database {
           quantity: number;
           notes: string;
           image_url: string | null;
+          addon_ids: string[];
+          addon_labels: string;
           created_at: string;
           updated_at: string;
         };
@@ -270,6 +281,8 @@ export interface Database {
           quantity: number;
           notes?: string;
           image_url?: string | null;
+          addon_ids?: string[];
+          addon_labels?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -399,6 +412,28 @@ export interface Database {
             referencedColumns: ['id'];
           },
         ];
+      };
+      menu_addons: {
+        Row: {
+          id: string;
+          category_id: string | null;
+          menu_item_id: string | null;
+          label: string;
+          price: number;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          category_id?: string | null;
+          menu_item_id?: string | null;
+          label: string;
+          price: number;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['menu_addons']['Insert']>;
+        Relationships: [];
       };
       app_settings: {
         Row: {

@@ -186,6 +186,11 @@ function OrderCard({
                     {item.variantLabel}
                   </span>
                 ) : null}
+                {item.addons ? (
+                  <span className="ml-1.5 rounded-md bg-[#ff6830]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#ff8a3d]">
+                    + {item.addons}
+                  </span>
+                ) : null}
                 {item.notes ? (
                   <p className="mt-1 text-[11px] italic text-[#f37540]/90 font-medium">
                     &ldquo;{item.notes}&rdquo;

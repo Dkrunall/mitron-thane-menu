@@ -1,7 +1,73 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { parseAllergens } from '@/lib/allergens';
-import type { MenuCategory, MenuItem, MenuSection } from '@/types/menu';
-import type { BeverageMenu } from '@/types/database';
+import type { MenuAddon, MenuCategory, MenuItem, MenuSection } from '@/types/menu';
+import type { BeverageMenu, Database } from '@/types/database';
+
+const ITEM_COLUMNS = `id, category_id, name, description, price, image_url,
+         dietary_type, is_alcoholic, is_available, sort_order, allergens,
+         menu_item_variants ( id, label, price, sort_order )`;
+
+interface ItemRow {
+  id: string;
+  category_id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  image_url: string | null;
+  dietary_type: MenuItem['dietaryType'];
+  is_alcoholic: boolean;
+  is_available: boolean;
+  sort_order: number;
+  allergens: string[] | null;
+  menu_item_variants: { id: string; label: string; price: number; sort_order: number }[] | null;
+}
+
+/** Add-ons by category id and by dish id (menu_addons is a handful of rows). */
+interface AddonIndex {
+  byCategory: Map<string, MenuAddon[]>;
+  byItem: Map<string, MenuAddon[]>;
+}
+
+async function loadAddons(supabase: SupabaseClient<Database>): Promise<AddonIndex> {
+  const index: AddonIndex = { byCategory: new Map(), byItem: new Map() };
+  const { data, error } = await supabase
+    .from('menu_addons')
+    .select('id, category_id, menu_item_id, label, price, sort_order')
+    .order('sort_order', { ascending: true });
+  if (error) {
+    // A missing add-ons table must not take the whole menu down.
+    console.error('Failed to load menu add-ons:', error);
+    return index;
+  }
+  for (const row of data ?? []) {
+    const addon = { id: row.id, label: row.label, price: Number(row.price) };
+    const [map, key] = row.category_id ? [index.byCategory, row.category_id] : [index.byItem, row.menu_item_id];
+    if (!key) continue;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key)!.push(addon);
+  }
+  return index;
+}
+
+function toMenuItem(item: ItemRow, addons: AddonIndex): MenuItem {
+  return {
+    id: item.id,
+    categoryId: item.category_id,
+    name: item.name,
+    description: item.description,
+    price: Number(item.price),
+    imageUrl: item.image_url,
+    dietaryType: item.dietary_type,
+    isAlcoholic: item.is_alcoholic,
+    isAvailable: item.is_available,
+    sortOrder: item.sort_order,
+    allergens: item.allergens ?? [],
+    addons: [...(addons.byCategory.get(item.category_id) ?? []), ...(addons.byItem.get(item.id) ?? [])],
+    variants: (item.menu_item_variants ?? [])
+      .map((v) => ({ id: v.id, label: v.label, price: Number(v.price), sortOrder: v.sort_order }))
+      .sort((a, b) => a.sortOrder - b.sortOrder),
+  };
+}
 
 /**
  * Fetches the full public menu (categories -> items -> variants), grouped
@@ -16,51 +82,28 @@ import type { BeverageMenu } from '@/types/database';
 export async function getMenuSections(): Promise<MenuSection[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from('categories')
-    .select(
-      `id, name, section, sort_order, image_url, beverage_menu,
-       menu_items (
-         id, category_id, name, description, price, image_url,
-         dietary_type, is_alcoholic, is_available, sort_order,
-         menu_item_variants ( id, label, price, sort_order )
-       )`
-    )
-    .order('sort_order', { ascending: true })
-    .order('sort_order', { ascending: true, referencedTable: 'menu_items' });
+  const [{ data, error }, addons] = await Promise.all([
+    supabase
+      .from('categories')
+      .select(`id, name, section, sort_order, image_url, beverage_menu, menu_items ( ${ITEM_COLUMNS} )`)
+      .order('sort_order', { ascending: true })
+      .order('sort_order', { ascending: true, referencedTable: 'menu_items' }),
+    loadAddons(supabase),
+  ]);
 
   if (error) throw error;
 
-  const categories: MenuCategory[] = (data ?? []).map((cat) => {
-    const items: MenuItem[] = (cat.menu_items ?? [])
-      .map((item) => ({
-        id: item.id,
-        categoryId: item.category_id,
-        name: item.name,
-        description: item.description,
-        price: Number(item.price),
-        imageUrl: item.image_url,
-        dietaryType: item.dietary_type,
-        isAlcoholic: item.is_alcoholic,
-        isAvailable: item.is_available,
-        sortOrder: item.sort_order,
-        allergens: parseAllergens(item.description),
-        variants: (item.menu_item_variants ?? [])
-          .map((v) => ({ id: v.id, label: v.label, price: Number(v.price), sortOrder: v.sort_order }))
-          .sort((a, b) => a.sortOrder - b.sortOrder),
-      }))
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-
-    return {
-      id: cat.id,
-      name: cat.name,
-      section: cat.section,
-      sortOrder: cat.sort_order,
-      imageUrl: cat.image_url,
-      beverageMenu: cat.beverage_menu,
-      items,
-    };
-  });
+  const categories: MenuCategory[] = (data ?? []).map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    section: cat.section,
+    sortOrder: cat.sort_order,
+    imageUrl: cat.image_url,
+    beverageMenu: cat.beverage_menu,
+    items: ((cat.menu_items ?? []) as unknown as ItemRow[])
+      .map((item) => toMenuItem(item, addons))
+      .sort((a, b) => a.sortOrder - b.sortOrder),
+  }));
 
   const sectionOrder: string[] = [];
   const bySection = new Map<string, MenuCategory[]>();
@@ -79,40 +122,17 @@ export async function getMenuSections(): Promise<MenuSection[]> {
 export async function getCategoryById(categoryId: string): Promise<MenuCategory | null> {
   const supabase = await createClient();
 
-  const { data: cat, error } = await supabase
-    .from('categories')
-    .select(
-      `id, name, section, sort_order, image_url, beverage_menu,
-       menu_items (
-         id, category_id, name, description, price, image_url,
-         dietary_type, is_alcoholic, is_available, sort_order,
-         menu_item_variants ( id, label, price, sort_order )
-       )`
-    )
-    .eq('id', categoryId)
-    .maybeSingle();
+  const [{ data: cat, error }, addons] = await Promise.all([
+    supabase
+      .from('categories')
+      .select(`id, name, section, sort_order, image_url, beverage_menu, menu_items ( ${ITEM_COLUMNS} )`)
+      .eq('id', categoryId)
+      .maybeSingle(),
+    loadAddons(supabase),
+  ]);
 
   if (error) throw error;
   if (!cat) return null;
-
-  const items: MenuItem[] = (cat.menu_items ?? [])
-    .map((item) => ({
-      id: item.id,
-      categoryId: item.category_id,
-      name: item.name,
-      description: item.description,
-      price: Number(item.price),
-      imageUrl: item.image_url,
-      dietaryType: item.dietary_type,
-      isAlcoholic: item.is_alcoholic,
-      isAvailable: item.is_available,
-      sortOrder: item.sort_order,
-      allergens: parseAllergens(item.description),
-      variants: (item.menu_item_variants ?? [])
-        .map((v) => ({ id: v.id, label: v.label, price: Number(v.price), sortOrder: v.sort_order }))
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    }))
-    .sort((a, b) => a.sortOrder - b.sortOrder);
 
   return {
     id: cat.id,
@@ -121,7 +141,9 @@ export async function getCategoryById(categoryId: string): Promise<MenuCategory 
     sortOrder: cat.sort_order,
     imageUrl: cat.image_url,
     beverageMenu: cat.beverage_menu,
-    items,
+    items: ((cat.menu_items ?? []) as unknown as ItemRow[])
+      .map((item) => toMenuItem(item, addons))
+      .sort((a, b) => a.sortOrder - b.sortOrder),
   };
 }
 
@@ -131,40 +153,22 @@ export async function getMenuItemById(
 ): Promise<{ item: MenuItem; categoryName: string; beverageMenu: BeverageMenu | null } | null> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from('menu_items')
-    .select(
-      `id, category_id, name, description, price, image_url,
-       dietary_type, is_alcoholic, is_available, sort_order,
-       categories ( name, beverage_menu ),
-       menu_item_variants ( id, label, price, sort_order )`
-    )
-    .eq('id', itemId)
-    .maybeSingle();
+  const [{ data, error }, addons] = await Promise.all([
+    supabase
+      .from('menu_items')
+      .select(`${ITEM_COLUMNS}, categories ( name, beverage_menu )`)
+      .eq('id', itemId)
+      .maybeSingle(),
+    loadAddons(supabase),
+  ]);
 
   if (error) throw error;
   if (!data) return null;
-  const category = data.categories as unknown as { name: string; beverage_menu: BeverageMenu | null } | null;
+  const category = (data as unknown as { categories: { name: string; beverage_menu: BeverageMenu | null } | null }).categories;
 
   return {
-    item: {
-      id: data.id,
-      categoryId: data.category_id,
-      name: data.name,
-      description: data.description,
-      price: Number(data.price),
-      imageUrl: data.image_url,
-      dietaryType: data.dietary_type,
-      isAlcoholic: data.is_alcoholic,
-      isAvailable: data.is_available,
-      sortOrder: data.sort_order,
-      allergens: parseAllergens(data.description),
-      variants: (data.menu_item_variants ?? [])
-        .map((v) => ({ id: v.id, label: v.label, price: Number(v.price), sortOrder: v.sort_order }))
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    },
+    item: toMenuItem(data as unknown as ItemRow, addons),
     categoryName: category?.name ?? 'Menu',
     beverageMenu: category?.beverage_menu ?? null,
   };
 }
-

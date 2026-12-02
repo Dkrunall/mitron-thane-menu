@@ -135,6 +135,7 @@ const RPC_ERROR_MESSAGES: Record<string, string> = {
   // Another guest at the table just sent these same items.
   cart_empty: 'This order was just sent from another phone at your table.',
   item_unavailable: 'One of the items in your cart is no longer available. Please review your cart.',
+  addon_unavailable: 'An add-on in your cart is no longer offered. Please remove that dish and add it again.',
   menu_changed:
     'The drinks menu has changed since you added some drinks. Please remove them from your cart and add them again from the current menu.',
 };

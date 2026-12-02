@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { groupIntoSittings } from '@/lib/sittings';
 import type { Database, OrderStatus } from '@/types/database';
+import { addonLabels } from '@/lib/orderAddons';
 
 export interface AdminOrderItem {
   id: string;
@@ -9,6 +10,8 @@ export interface AdminOrderItem {
   quantity: number;
   notes: string | null;
   priceAtOrder: number;
+  /** "Chicken, Seafood" — add-ons the kitchen must add to this dish. */
+  addons: string;
   /** Per-item kitchen status — the order's own `status` is derived from
    *  these (see 0011_order_item_status.sql), not set directly. */
   status: OrderStatus;
@@ -33,7 +36,7 @@ export async function fetchActiveOrders(supabase: SupabaseClient<Database>): Pro
     .from('orders')
     .select(
       `id, status, created_at, served_at, tables ( table_number ),
-       order_items ( id, quantity, notes, price_at_order, status, menu_items ( name ), menu_item_variants ( label ) )`
+       order_items ( id, quantity, notes, price_at_order, status, addons, menu_items ( name ), menu_item_variants ( label ) )`
     )
     .neq('status', 'served')
     .order('created_at', { ascending: true });
@@ -53,6 +56,7 @@ export async function fetchActiveOrders(supabase: SupabaseClient<Database>): Pro
       quantity: i.quantity,
       notes: i.notes,
       priceAtOrder: Number(i.price_at_order),
+      addons: addonLabels(i.addons),
       status: i.status,
     })),
   }));

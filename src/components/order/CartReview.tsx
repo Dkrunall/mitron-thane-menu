@@ -184,6 +184,7 @@ export function CartReview({ tableNumber }: { tableNumber: string }) {
                 </h3>
                 <p className="text-xs text-zinc-400 font-normal">
                   {line.variantLabel || 'Regular'}
+                  {line.addonLabels ? ` + ${line.addonLabels}` : ''}
                 </p>
               </div>
 

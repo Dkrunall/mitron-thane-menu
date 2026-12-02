@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { ActionError, toActionResult, type ActionResult } from '@/lib/actions/errors';
 import { requireManager } from '@/lib/actions/requireManager';
 import type { BeverageMenu, DietaryType } from '@/types/database';
+import { KNOWN_ALLERGENS } from '@/lib/allergens';
 
 const GENERIC_FAILURE_MESSAGE = 'Something went wrong saving your changes. Please try again.';
 
@@ -157,6 +158,13 @@ export interface MenuItemInput {
   isAvailable: boolean;
   sortOrder: number;
   variants: MenuItemVariantInput[];
+  /** Allergen icons (see lib/allergens.ts); omitted = leave as is. */
+  allergens?: string[];
+}
+
+function validAllergens(list: string[] | undefined): string[] | undefined {
+  if (list === undefined) return undefined;
+  return (KNOWN_ALLERGENS as readonly string[]).filter((a) => list.includes(a));
 }
 
 function validateMenuItemInput(input: MenuItemInput) {
@@ -183,6 +191,7 @@ export async function createMenuItem(input: MenuItemInput): Promise<ActionResult
         image_url: input.imageUrl.trim() || null,
         dietary_type: input.dietaryType,
         is_alcoholic: input.isAlcoholic,
+        ...(validAllergens(input.allergens) !== undefined ? { allergens: validAllergens(input.allergens) } : {}),
         is_available: input.isAvailable,
         sort_order: input.sortOrder,
       })
@@ -222,6 +231,7 @@ export async function updateMenuItem(id: string, input: MenuItemInput): Promise<
         image_url: input.imageUrl.trim() || null,
         dietary_type: input.dietaryType,
         is_alcoholic: input.isAlcoholic,
+        ...(validAllergens(input.allergens) !== undefined ? { allergens: validAllergens(input.allergens) } : {}),
         is_available: input.isAvailable,
         sort_order: input.sortOrder,
       })

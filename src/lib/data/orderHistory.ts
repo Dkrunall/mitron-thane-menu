@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, OrderStatus } from '@/types/database';
+import { addonLabels } from '@/lib/orderAddons';
 
 export interface OrderHistoryItem {
   id: string;
@@ -8,6 +9,8 @@ export interface OrderHistoryItem {
   quantity: number;
   notes: string | null;
   priceAtOrder: number;
+  /** "Chicken, Seafood" — add-ons on this line (price already in priceAtOrder). */
+  addons: string;
 }
 
 export interface OrderHistoryEntry {
@@ -40,7 +43,7 @@ export async function fetchOrderHistory(
     .from('orders')
     .select(
       `id, status, created_at, served_at, tables!inner ( table_number ),
-       order_items ( id, quantity, notes, price_at_order, menu_items ( name ), menu_item_variants ( label ) )`
+       order_items ( id, quantity, notes, price_at_order, addons, menu_items ( name ), menu_item_variants ( label ) )`
     )
     .order('created_at', { ascending: false });
 
@@ -71,6 +74,7 @@ export async function fetchOrderHistory(
       quantity: i.quantity,
       notes: i.notes,
       priceAtOrder: Number(i.price_at_order),
+      addons: addonLabels(i.addons),
     }));
     return {
       id: o.id,

@@ -54,6 +54,10 @@ export function MenuItemRow({
             <p className="line-clamp-2 text-xs sm:text-[13px] text-zinc-400 leading-relaxed font-normal">{item.description}</p>
           ) : null}
 
+          {item.allergens.length > 0 ? (
+            <p className="text-[11px] text-zinc-500 pt-0.5">Contains: {item.allergens.join(', ')}</p>
+          ) : null}
+
           {!item.isAvailable ? <p className="text-xs font-bold text-zinc-400 pt-0.5">Sold out</p> : null}
         </div>
 

@@ -30,6 +30,12 @@ export function ItemDetailView({
       ? item.variants.map((v) => ({ key: v.id, variantId: v.id, label: v.label, price: v.price }))
       : [{ key: '', variantId: null, label: null, price: item.price }];
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  // Add-ons (e.g. + Chicken) apply to every portion added in this go.
+  const [addonIds, setAddonIds] = useState<string[]>([]);
+  const chosenAddons = item.addons.filter((a) => addonIds.includes(a.id));
+  const addonsPrice = chosenAddons.reduce((n, a) => n + a.price, 0);
+  const toggleAddon = (id: string) =>
+    setAddonIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const showPrices = usePricesVisible();
   const [notes, setNotes] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -41,7 +47,7 @@ export function ItemDetailView({
     setQuantities((prev) => ({ ...prev, [key]: Math.max(0, Math.min(50, next)) }));
   const chosen = options.filter((o) => qty(o.key) > 0);
   const totalQuantity = chosen.reduce((n, o) => n + qty(o.key), 0);
-  const totalPrice = chosen.reduce((n, o) => n + o.price * qty(o.key), 0);
+  const totalPrice = chosen.reduce((n, o) => n + (o.price + addonsPrice) * qty(o.key), 0);
 
   async function handleAddToCart() {
     if (isAdding || !item.isAvailable || totalQuantity === 0) return;
@@ -57,10 +63,12 @@ export function ItemDetailView({
         categoryName,
         variantId: option.variantId,
         variantLabel: option.label,
-        unitPrice: option.price,
+        unitPrice: option.price + addonsPrice,
         quantity: qty(option.key),
         notes,
         imageUrl: item.imageUrl,
+        addonIds: chosenAddons.map((a) => a.id),
+        addonLabels: chosenAddons.map((a) => a.label).join(', '),
       });
       if (!ok) break;
       // Added: don't add this size again if the guest retries after an error.
@@ -150,6 +158,17 @@ export function ItemDetailView({
             {item.description}
           </p>
         ) : null}
+
+        {item.allergens.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Contains</span>
+            {item.allergens.map((a) => (
+              <span key={a} className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                {a}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {/* Quantity: one stepper per serving size (or one for the item) */}
@@ -196,6 +215,33 @@ export function ItemDetailView({
           })}
         </div>
       </div>
+
+      {/* Add-ons from the printed menu (e.g. + Chicken / + Seafood) */}
+      {item.addons.length > 0 ? (
+        <div className="space-y-2.5 pt-1">
+          <p className="text-[11px] font-bold tracking-widest text-[#857d74] uppercase">Add-ons</p>
+          <div className="flex flex-wrap gap-2">
+            {item.addons.map((addon) => {
+              const on = addonIds.includes(addon.id);
+              return (
+                <button
+                  key={addon.id}
+                  type="button"
+                  onClick={() => toggleAddon(addon.id)}
+                  aria-pressed={on}
+                  className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition-all active:scale-95 ${
+                    on ? 'border-[#ff6830]/70 bg-[#ff6830]/15 text-[#ff8a3d]' : 'border-white/10 bg-[#121215] text-zinc-300'
+                  }`}
+                >
+                  {on ? '✓ ' : '+ '}
+                  {addon.label}
+                  {showPrices ? <span className="ml-1 font-semibold text-zinc-400">{formatPrice(addon.price)}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {/* Special Instructions (Optional) */}
       <div className="space-y-1.5 pt-1">

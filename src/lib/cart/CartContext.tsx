@@ -18,6 +18,10 @@ export interface CartLine {
   quantity: number;
   notes: string;
   imageUrl: string | null;
+  /** Chosen add-ons (menu_addons ids); unitPrice already includes them. */
+  addonIds: string[];
+  /** "Chicken, Seafood" — for display. */
+  addonLabels: string;
 }
 
 interface CartContextValue {
@@ -55,8 +59,12 @@ function rowToLine(row: CartItemRow): CartLine {
     quantity: row.quantity,
     notes: row.notes,
     imageUrl: row.image_url,
+    addonIds: row.addon_ids ?? [],
+    addonLabels: row.addon_labels ?? '',
   };
 }
+
+const sameAddons = (a: string[], b: string[]) => [...a].sort().join(',') === [...b].sort().join(',');
 
 function guestIdKey(tableNumber: string) {
   return `opa-guest-id-table-${tableNumber}`;
@@ -216,7 +224,8 @@ export function CartProvider({
             l.guestId === currentIdentity.guestId &&
             l.menuItemId === input.menuItemId &&
             l.variantId === input.variantId &&
-            l.notes === input.notes
+            l.notes === input.notes &&
+            sameAddons(l.addonIds, input.addonIds)
         );
 
         if (existing) {
@@ -253,6 +262,9 @@ export function CartProvider({
             quantity: input.quantity,
             notes: input.notes,
             image_url: input.imageUrl,
+            // Only sent when chosen, so plain dishes still add fine before
+            // 0021 adds these columns.
+            ...(input.addonIds.length > 0 ? { addon_ids: input.addonIds, addon_labels: input.addonLabels } : {}),
           });
         if (error) {
           console.error('Failed to add cart line:', error);

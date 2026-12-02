@@ -102,9 +102,9 @@ export function LabelFilterModal({
           />
 
           <div className="my-2.5 h-px bg-white/10" />
-          <p className="pb-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">Allergen Filters</p>
+          <p className="pb-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">Hide dishes that contain</p>
 
-          <CheckboxRow label="Contains Allergens" checked={allAllergensExcluded} onChange={toggleAllAllergens} />
+          <CheckboxRow label="Any of these" checked={allAllergensExcluded} onChange={toggleAllAllergens} />
           {KNOWN_ALLERGENS.map((allergen) => (
             <CheckboxRow
               key={allergen}
