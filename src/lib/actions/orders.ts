@@ -116,17 +116,8 @@ async function placeOrderUnsafe(tableNumber: string) {
     p_cart_item_ids: cartIds,
   });
 
-  let newOrderId: string;
-  if (!rpcError) {
-    newOrderId = orderId;
-  } else if (rpcError.code === 'PGRST202') {
-    // place_order() isn't in the database yet (migration 0018 not run):
-    // the old direct-insert path still works until it is. Remove this
-    // fallback once 0018 is applied everywhere.
-    newOrderId = await insertOrderDirectly(supabase, table.id, orderItemsToInsert, cartIds);
-  } else {
-    throw placeOrderRpcError(rpcError);
-  }
+  if (rpcError) throw placeOrderRpcError(rpcError);
+  const newOrderId = orderId;
 
   // Background push to staff phones (Live Orders shows the same alert
   // in-page while it's open; matching tag collapses the two).
@@ -151,27 +142,4 @@ const RPC_ERROR_MESSAGES: Record<string, string> = {
 function placeOrderRpcError(error: { message: string }): Error {
   const message = RPC_ERROR_MESSAGES[error.message];
   return message ? new ActionError(message) : Object.assign(new Error('place_order failed'), { cause: error });
-}
-
-/** Pre-0018 path: only used while place_order() doesn't exist yet. */
-async function insertOrderDirectly(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  tableId: string,
-  items: { menu_item_id: string; variant_id: string | null; quantity: number; notes: string | null; price_at_order: number }[],
-  cartIds: string[]
-): Promise<string> {
-  const { data: order, error: orderError } = await supabase
-    .from('orders')
-    .insert({ table_id: tableId })
-    .select('id')
-    .single();
-  if (orderError) throw orderError;
-
-  const { error: insertItemsError } = await supabase
-    .from('order_items')
-    .insert(items.map((i) => ({ ...i, order_id: order.id })));
-  if (insertItemsError) throw insertItemsError;
-
-  await supabase.from('cart_items').delete().in('id', cartIds);
-  return order.id;
 }
