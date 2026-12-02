@@ -48,7 +48,7 @@ create policy "admins update app settings"
 insert into public.categories (id, name, section, sort_order, beverage_menu) values
   ('194ae4e9-d941-545e-8c91-667705a6e9f0', 'Long Island Iced Tea', 'Bar', 17, 'party'),
   ('de65a1f5-63a1-54f7-bafa-24c340c49d7d', 'Shots', 'Bar', 18, 'party'),
-  ('d48bf69b-15c6-5907-bd3c-0dfac620faa1', 'Beer''S', 'Bar', 19, 'party'),
+  ('d48bf69b-15c6-5907-bd3c-0dfac620faa1', 'Beers', 'Bar', 19, 'party'),
   ('003fdf1a-2bfb-547e-8f1c-8fcf8240a672', 'Breezers', 'Bar', 20, 'party'),
   ('b8f44bed-5f24-5f56-91a9-5c19f7260b53', 'Red Wine', 'Bar', 21, 'party'),
   ('43f677bc-3009-5d77-939d-9108c4d64356', 'White Wine', 'Bar', 22, 'party'),

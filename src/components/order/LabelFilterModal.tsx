@@ -41,8 +41,11 @@ export function LabelFilterModal({
   value,
   onApply,
   onClose,
+  showDietOptions = true,
 }: {
   value: LabelFilters;
+  /** false in drinks sections, which have no veg / non-veg tags. */
+  showDietOptions?: boolean;
   onApply: (next: LabelFilters) => void;
   onClose: () => void;
 }) {
@@ -85,11 +88,13 @@ export function LabelFilterModal({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-2">
-          <CheckboxRow
-            label="Non Veg Only"
-            checked={draft.nonVegOnly}
-            onChange={() => setDraft((d) => ({ ...d, nonVegOnly: !d.nonVegOnly }))}
-          />
+          {showDietOptions ? (
+            <CheckboxRow
+              label="Non Veg Only"
+              checked={draft.nonVegOnly}
+              onChange={() => setDraft((d) => ({ ...d, nonVegOnly: !d.nonVegOnly }))}
+            />
+          ) : null}
           <CheckboxRow
             label="Non Alcoholic Drinks"
             checked={draft.nonAlcoholicOnly}

@@ -49,7 +49,7 @@ const DATA = [
     one('Jager bomb', 1099, 'Jagermiester, Red Bull Energy Drink'),
     one('Jagerbeer Boom', 1125, 'Jagermeister & Beer'),
   ]],
-  ['Bar', "Beer'S", 19, 'Beer', [
+  ['Bar', 'Beers', 19, 'Beer', [
     pint('Tuborg Green', 380),
     pint('Kingfisher Ultra', 390),
     pint('Carlsberg', 380),

@@ -37,6 +37,18 @@ function itemMatchesLabelFilters(item: MenuItem, filters: LabelFilters): boolean
   return true;
 }
 
+/** Drinks sections (Bar, Beverages, ...) have no veg / non-veg tags, so
+ *  the veg toggle and "Non Veg Only" filter don't apply there. */
+function isDrinksSection(section: MenuSection): boolean {
+  return section.categories.every((cat) => cat.items.every((item) => item.dietaryType === null));
+}
+
+/** Veg / non-veg filters only count in sections that use those tags. */
+function matchesFilters(item: MenuItem, drinks: boolean, dietFilter: DietFilter, labelFilters: LabelFilters): boolean {
+  if (drinks) return itemMatchesLabelFilters(item, { ...labelFilters, nonVegOnly: false });
+  return itemMatchesFilter(item, dietFilter) && itemMatchesLabelFilters(item, labelFilters);
+}
+
 export function MenuBrowser({
   tableNumber,
   sections,
@@ -67,10 +79,10 @@ export function MenuBrowser({
     if (!query) return [];
     const results: { item: MenuItem; sectionName: string; categoryId: string; categoryName: string }[] = [];
     for (const section of sections) {
+      const drinks = isDrinksSection(section);
       for (const cat of section.categories) {
         for (const item of cat.items) {
-          if (!itemMatchesFilter(item, dietFilter)) continue;
-          if (!itemMatchesLabelFilters(item, labelFilters)) continue;
+          if (!matchesFilters(item, drinks, dietFilter, labelFilters)) continue;
           const matchesQuery = item.name.toLowerCase().includes(query) || (item.description ?? '').toLowerCase().includes(query);
           if (!matchesQuery) continue;
           results.push({ item, sectionName: section.section, categoryId: cat.id, categoryName: cat.name });
@@ -91,15 +103,15 @@ export function MenuBrowser({
     const raw = sections.find((s) => s.section === selectedSection);
     if (!raw) return null;
     const query = searchQuery.trim().toLowerCase();
+    const drinks = isDrinksSection(raw);
     return {
       section: raw.section,
+      isDrinks: drinks,
       categories: raw.categories.map((cat) => ({
         ...cat,
         items: cat.items.filter((item) => {
-          const matchesDiet = itemMatchesFilter(item, dietFilter);
-          const matchesLabels = itemMatchesLabelFilters(item, labelFilters);
           const matchesQuery = query === '' || item.name.toLowerCase().includes(query) || (item.description && item.description.toLowerCase().includes(query));
-          return matchesDiet && matchesLabels && matchesQuery;
+          return matchesFilters(item, drinks, dietFilter, labelFilters) && matchesQuery;
         }),
       })),
     };
@@ -199,12 +211,15 @@ export function MenuBrowser({
           ) : null}
 
           {/* Veg Only Switch + Filter Menu Row */}
-          <div className="flex items-center justify-between px-4 pt-2 pb-1">
-            <div className="flex items-center gap-2 select-none">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#22c55e]" />
-              <span className="text-xs sm:text-sm font-bold text-zinc-200">Veg only</span>
-            </div>
+          <div className={`flex items-center px-4 pt-2 pb-1 ${currentSection.isDrinks ? 'justify-end' : 'justify-between'}`}>
+            {!currentSection.isDrinks ? (
+              <div className="flex items-center gap-2 select-none">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#22c55e]" />
+                <span className="text-xs sm:text-sm font-bold text-zinc-200">Veg only</span>
+              </div>
+            ) : null}
             <div className="flex items-center gap-2.5">
+              {!currentSection.isDrinks ? (
               <button
                 type="button"
                 onClick={() => setDietFilter((prev) => (prev === 'veg' ? 'all' : 'veg'))}
@@ -219,6 +234,7 @@ export function MenuBrowser({
                   }`}
                 />
               </button>
+              ) : null}
               {/* Non-veg-only / non-alcoholic / allergen filters — was previously
                   reachable via a header icon that got dropped in the redesign,
                   leaving LabelFilterModal with no way to open it. */}
@@ -226,7 +242,7 @@ export function MenuBrowser({
                 type="button"
                 onClick={() => setIsFilterModalOpen(true)}
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all active:scale-95 cursor-pointer ${
-                  isLabelFilterActive(labelFilters)
+                  isLabelFilterActive(currentSection.isDrinks ? { ...labelFilters, nonVegOnly: false } : labelFilters)
                     ? 'border-[#ff6830] bg-[#ff6830]/15 text-[#ff8a3d]'
                     : 'border-white/10 bg-[#18181c] text-zinc-400 hover:text-white'
                 }`}
@@ -251,7 +267,6 @@ export function MenuBrowser({
               <MenuItemRow
                 key={item.id}
                 item={item}
-                categoryName={activeCategory.name}
                 tableNumber={tableNumber}
               />
             ))
@@ -263,6 +278,7 @@ export function MenuBrowser({
             value={labelFilters}
             onApply={setLabelFilters}
             onClose={() => setIsFilterModalOpen(false)}
+            showDietOptions={!currentSection.isDrinks}
           />
         ) : null}
       </OrderFrame>

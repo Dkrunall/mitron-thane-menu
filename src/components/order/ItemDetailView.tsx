@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { MenuItem } from '@/types/menu';
 import { useCart } from '@/lib/cart/CartContext';
 import { formatPrice } from '@/lib/format';
-import { AlcoholicBadge, FssaiDietaryIcon } from './DietaryBadge';
+import { FssaiDietaryIcon } from './DietaryBadge';
 import { isValidImageSrc } from '@/lib/imageUrl';
 import { CheckIcon, WarningIcon } from '@/components/icons';
 
@@ -126,7 +126,6 @@ export function ItemDetailView({
           </h1>
           <div className="flex items-center gap-1.5 shrink-0">
             {item.dietaryType ? <FssaiDietaryIcon type={item.dietaryType} /> : null}
-            {item.isAlcoholic ? <AlcoholicBadge /> : null}
           </div>
         </div>
 
