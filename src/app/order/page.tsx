@@ -19,6 +19,7 @@ export default async function OrderPage({
       <OrderMessage
         title="Scan the QR code at your table"
         body="This link is missing a table number. Please scan the QR code on your table to start ordering."
+        showScan
       />
     );
   }
@@ -36,6 +37,7 @@ export default async function OrderPage({
       <OrderMessage
         title="Table not found"
         body={`Table ${tableNumber} isn't available right now. Please ask a staff member for help.`}
+        showScan
       />
     );
   }

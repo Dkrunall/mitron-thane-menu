@@ -143,11 +143,11 @@ export default async function Home({
 
         {/* Action CTA Button */}
         <Link
-          href={tableNumber ? `/order?table=${tableNumber}` : '/order'}
+          href={tableNumber ? `/order?table=${tableNumber}` : '/scan'}
           className="group mt-6 flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[linear-gradient(90deg,#ff6830_0%,#ef3b50_55%,#db2777_100%)] py-4 px-6 shadow-[0_12px_36px_rgba(239,59,80,0.45)] transition-all duration-200 hover:brightness-105 active:scale-[0.98]"
         >
           <span className="text-[15px] sm:text-base font-extrabold tracking-wide text-zinc-950">
-            View the menu
+            {tableNumber ? 'View the menu' : 'Scan table QR'}
           </span>
           <svg
             width="18"
