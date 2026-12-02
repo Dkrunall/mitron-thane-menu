@@ -24,7 +24,9 @@ import {
   vibrateIfSupported,
 } from '@/lib/alerts';
 import { BellIcon, BellOffIcon, CheckIcon, ConciergeBellIcon, DocumentIcon, WarningIcon } from '@/components/icons';
-import type { ServiceRequestType } from '@/types/database';
+import type { AdminRole, ServiceRequestType } from '@/types/database';
+import { fetchTodaysAssignments, type TableAssignment } from '@/lib/data/captainTables';
+import Link from 'next/link';
 
 const STALE_THRESHOLD_MS = 8 * 60 * 1000;
 const STALE_REALERT_MS = 60 * 1000;
@@ -401,10 +403,30 @@ function AlertsControl({ soundOn, onToggleSound }: { soundOn: boolean; onToggleS
 export function AdminOrdersDashboard({
   initialOrders,
   initialServiceRequests,
+  initialAssignments,
+  viewer,
 }: {
   initialOrders: AdminOrder[];
   initialServiceRequests: ServiceRequestView[];
+  initialAssignments: TableAssignment[];
+  viewer: { id: string; role: AdminRole };
 }) {
+  const isCaptain = viewer.role === 'captain';
+  const [assignments, setAssignments] = useState(initialAssignments);
+  // A captain sees, and is alerted for, only the tables they picked today
+  // (the database enforces the same — 0019_captains.sql). Managers and
+  // kitchen see every table.
+  const captainByTable = new Map(assignments.map((a) => [a.tableNumber, a]));
+  const isMyTable = (tableNumber: string) => captainByTable.get(tableNumber)?.captainId === viewer.id;
+  // Read from the realtime callbacks below, which are created once.
+  const alertForTableRef = useRef<(tableNumber: string) => boolean>(() => true);
+  useEffect(() => {
+    alertForTableRef.current = (tableNumber) => {
+      if (!isCaptain) return true;
+      return assignments.some((a) => a.tableNumber === tableNumber && a.captainId === viewer.id);
+    };
+  }, [isCaptain, assignments, viewer.id]);
+
   const [orders, setOrders] = useState(initialOrders);
   const [serviceRequests, setServiceRequests] = useState(initialServiceRequests);
   const [soundOn, setSoundOn] = useState(true);
@@ -423,7 +445,9 @@ export function AdminOrdersDashboard({
       const next = await fetchActiveOrders(supabase);
 
       if (knownOrderIdsRef.current) {
-        const newlyPlaced = next.filter((o) => o.status === 'placed' && !knownOrderIdsRef.current!.has(o.id));
+        const newlyPlaced = next.filter(
+          (o) => o.status === 'placed' && !knownOrderIdsRef.current!.has(o.id) && alertForTableRef.current(o.tableNumber)
+        );
         if (newlyPlaced.length > 0) {
           if (soundOnRef.current) playNewOrderChime();
           vibrateIfSupported([300, 100, 300, 100, 300]);
@@ -451,7 +475,9 @@ export function AdminOrdersDashboard({
       const next = await fetchPendingServiceRequests(supabase);
 
       if (knownServiceRequestIdsRef.current) {
-        const newlyRaised = next.filter((r) => !knownServiceRequestIdsRef.current!.has(r.id));
+        const newlyRaised = next.filter(
+          (r) => !knownServiceRequestIdsRef.current!.has(r.id) && alertForTableRef.current(r.tableNumber)
+        );
         if (newlyRaised.length > 0) {
           if (soundOnRef.current) playServiceRequestChime();
           vibrateIfSupported([300, 100, 300, 100, 300]);
@@ -476,6 +502,17 @@ export function AdminOrdersDashboard({
     knownServiceRequestIdsRef.current = new Set(initialServiceRequests.map((r) => r.id));
   }, []);
 
+  const refetchAssignments = useCallback(async () => {
+    try {
+      setAssignments(await fetchTodaysAssignments(createClient()));
+    } catch (err) {
+      console.error('Failed to refresh table picks:', err);
+    }
+    // Which orders a captain may read changes with their picks.
+    refetch();
+    refetchServiceRequests();
+  }, [refetch, refetchServiceRequests]);
+
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -495,12 +532,15 @@ export function AdminOrdersDashboard({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, () => {
         refetchServiceRequests();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'captain_tables' }, () => {
+        refetchAssignments();
+      })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [refetch, refetchServiceRequests]);
+  }, [refetch, refetchServiceRequests, refetchAssignments]);
 
   // Belt-and-suspenders for the above: if this tablet/phone was
   // backgrounded (screen locked, app-switched) for long enough that its
@@ -511,16 +551,22 @@ export function AdminOrdersDashboard({
     useCallback(() => {
       refetch();
       refetchServiceRequests();
-    }, [refetch, refetchServiceRequests])
+      refetchAssignments();
+    }, [refetch, refetchServiceRequests, refetchAssignments])
   );
 
   function handleAcknowledgeRequest(id: string) {
     setServiceRequests((prev) => prev.filter((r) => r.id !== id));
   }
 
-  const groups = groupOrdersByTable(orders);
-  const placedCount = orders.filter((o) => o.status === 'placed').length;
-  const readyCount = orders.filter((o) => o.status === 'ready').length;
+  const filterToMine = isCaptain;
+  const visibleOrders = filterToMine ? orders.filter((o) => isMyTable(o.tableNumber)) : orders;
+  const visibleRequests = filterToMine ? serviceRequests.filter((r) => isMyTable(r.tableNumber)) : serviceRequests;
+  const myPickedTables = assignments.filter((a) => a.captainId === viewer.id).map((a) => a.tableNumber);
+
+  const groups = groupOrdersByTable(visibleOrders);
+  const placedCount = visibleOrders.filter((o) => o.status === 'placed').length;
+  const readyCount = visibleOrders.filter((o) => o.status === 'ready').length;
 
   return (
     <div className="space-y-6">
@@ -545,6 +591,23 @@ export function AdminOrdersDashboard({
           </div>
         ) : null}
 
+        {isCaptain ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#121215] p-3 text-xs">
+            {myPickedTables.length > 0 ? (
+              <span className="text-zinc-300">
+                Your tables today: <span className="font-bold text-[#ff8a3d]">{myPickedTables.join(', ')}</span>
+              </span>
+            ) : (
+              <span className="font-semibold text-amber-300">
+                You haven&apos;t picked your tables today.{' '}
+                <Link href="/admin/shift" className="underline">
+                  Pick tables
+                </Link>
+              </span>
+            )}
+          </div>
+        ) : null}
+
         {groups.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="glass-pill flex items-center gap-1.5 rounded-full border border-[#ff6830]/40 bg-[#ff6830]/10 px-3 py-1 text-xs font-bold text-[#ff8a3d]">
@@ -552,7 +615,7 @@ export function AdminOrdersDashboard({
               {groups.length} table{groups.length === 1 ? '' : 's'} active
             </span>
             <span className="glass-pill flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-semibold text-zinc-300">
-              {orders.length} order{orders.length === 1 ? '' : 's'} in progress
+              {visibleOrders.length} order{visibleOrders.length === 1 ? '' : 's'} in progress
             </span>
             {placedCount > 0 ? (
               <span className="glass-pill flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/10 px-3 py-1 text-xs font-bold text-rose-300">
@@ -566,21 +629,21 @@ export function AdminOrdersDashboard({
                 {readyCount} ready to serve
               </span>
             ) : null}
-            {serviceRequests.length > 0 ? (
+            {visibleRequests.length > 0 ? (
               <span className="glass-pill flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-3 py-1 text-xs font-bold text-sky-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]" />
-                {serviceRequests.length} request{serviceRequests.length === 1 ? '' : 's'}
+                {visibleRequests.length} request{visibleRequests.length === 1 ? '' : 's'}
               </span>
             ) : null}
           </div>
         ) : null}
       </div>
 
-      {serviceRequests.length > 0 ? (
+      {visibleRequests.length > 0 ? (
         <div className="space-y-3">
           <h2 className="text-xs font-bold tracking-widest text-[#ff8a3d] uppercase">Table Service Requests</h2>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {serviceRequests.map((request) => (
+            {visibleRequests.map((request) => (
               <ServiceRequestCard key={request.id} request={request} onAcknowledge={handleAcknowledgeRequest} />
             ))}
           </div>
@@ -610,6 +673,13 @@ export function AdminOrdersDashboard({
                     <h2 className="display text-xl tracking-tight text-white">
                       Table {group.tableNumber}
                     </h2>
+                    {captainByTable.has(group.tableNumber) ? (
+                      <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                        {captainByTable.get(group.tableNumber)!.captainId === viewer.id
+                          ? 'You'
+                          : captainByTable.get(group.tableNumber)!.captainName}
+                      </span>
+                    ) : null}
                   </div>
                   <span className="glass-pill rounded-full border border-white/10 px-2.5 py-0.5 text-xs font-bold text-zinc-300">
                     {totalOrders} order{totalOrders === 1 ? '' : 's'}

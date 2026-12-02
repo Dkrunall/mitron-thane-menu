@@ -128,20 +128,41 @@ export interface StaffAlert {
 }
 
 /**
- * Pushes an alert to every staff device that turned alerts on (Live
- * Orders → Enable Alerts), so it arrives with the app closed or the phone
- * locked. Runs after the response is sent (`after`), so a guest placing an
- * order never waits on it, and never throws.
+ * Pushes an alert about a table to the staff devices that should hear
+ * about it (Live Orders → Enable Alerts), so it arrives with the app
+ * closed or the phone locked:
+ *   - managers and kitchen: every table;
+ *   - captains: only the tables they picked today (same rule as what
+ *     they can see — 0019_captains.sql).
+ * Runs after the response is sent (`after`), so a guest placing an order
+ * never waits on it, and never throws.
  */
-export function notifyStaff(alert: StaffAlert) {
+export function notifyStaff(alert: StaffAlert, tableId: string) {
   if (!pushConfigured) return;
   after(async () => {
     try {
       const supabase = createServiceClient();
       if (!supabase) return;
-      const { data: subs, error } = await supabase.from('staff_push_subscriptions').select('id, endpoint, p256dh, auth');
-      if (error) throw error;
-      if (!subs || subs.length === 0) return;
+      const [subsResult, staffResult, picksResult] = await Promise.all([
+        supabase.from('staff_push_subscriptions').select('id, endpoint, p256dh, auth, user_id'),
+        supabase.from('admin_users').select('id, role'),
+        supabase.rpc('todays_captain_tables'),
+      ]);
+      if (subsResult.error) throw subsResult.error;
+      if (staffResult.error) throw staffResult.error;
+      // If today's picks can't be read, managers and kitchen still get it.
+      if (picksResult.error) console.error('notifyStaff: could not read table picks:', picksResult.error);
+
+      const roleById = new Map((staffResult.data ?? []).map((a) => [a.id, a.role]));
+      const tableCaptain = (picksResult.data ?? []).find((p) => p.table_id === tableId)?.captain_id ?? null;
+      const subs = (subsResult.data ?? []).filter((sub) => {
+        const role = roleById.get(sub.user_id);
+        if (!role) return false;
+        if (role !== 'captain') return true;
+        return tableCaptain === sub.user_id;
+      });
+      if (subs.length === 0) return;
+
       const payload = JSON.stringify({ ...alert, url: '/admin/dashboard', requireInteraction: true });
       await sendToSubscriptions(subs, payload, async (id) => {
         await supabase.from('staff_push_subscriptions').delete().eq('id', id);

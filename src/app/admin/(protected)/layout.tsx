@@ -10,11 +10,14 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
 
   const navLinks = [
     { href: '/admin/dashboard', label: 'Live Orders' },
+    ...(admin.role === 'captain' ? [{ href: '/admin/shift', label: 'My Tables' }] : []),
     ...(admin.role === 'manager'
       ? [
+          { href: '/admin/shift', label: "Today's Tables" },
           { href: '/admin/menu', label: 'Menu Items' },
           { href: '/admin/tables', label: 'Tables & QR' },
           { href: '/admin/history', label: 'History' },
+          { href: '/admin/staff', label: 'Staff' },
         ]
       : []),
   ];
@@ -61,7 +64,7 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
             {/* Profile info & Sign Out */}
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <span className="hidden md:inline-block glass-pill px-3 py-1 rounded-full text-xs font-medium text-zinc-400 border border-white/10">
-                {admin.email}
+                {admin.name}
               </span>
               <SignOutButton />
             </div>

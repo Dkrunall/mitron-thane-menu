@@ -10,7 +10,7 @@
 // this is missing, even though it isn't needed at runtime.
 
 export type OrderStatus = 'placed' | 'preparing' | 'ready' | 'served';
-export type AdminRole = 'manager' | 'kitchen';
+export type AdminRole = 'manager' | 'kitchen' | 'captain';
 export type DietaryType = 'veg' | 'non_veg' | 'egg' | 'seafood';
 export type ServiceRequestType = 'call_waiter' | 'request_bill';
 export type ServiceRequestStatus = 'pending' | 'acknowledged';
@@ -209,15 +209,33 @@ export interface Database {
           id: string;
           email: string;
           role: AdminRole;
+          name: string | null;
           created_at: string;
         };
         Insert: {
           id: string;
           email: string;
           role?: AdminRole;
+          name?: string | null;
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['admin_users']['Insert']>;
+        Relationships: [];
+      };
+      captain_tables: {
+        Row: {
+          table_id: string;
+          captain_id: string;
+          shift_date: string;
+          assigned_at: string;
+        };
+        Insert: {
+          table_id: string;
+          captain_id: string;
+          shift_date?: string;
+          assigned_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['captain_tables']['Insert']>;
         Relationships: [];
       };
       cart_items: {
@@ -402,6 +420,10 @@ export interface Database {
       is_admin: {
         Args: Record<string, never>;
         Returns: boolean;
+      };
+      todays_captain_tables: {
+        Args: Record<string, never>;
+        Returns: { table_id: string; table_number: string; captain_id: string; captain_name: string }[];
       };
       place_order: {
         Args: { p_table_number: string; p_cart_item_ids: string[] };

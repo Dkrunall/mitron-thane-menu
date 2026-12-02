@@ -77,7 +77,7 @@ async function createServiceRequestUnsafe(tableNumber: string, type: ServiceRequ
     title: `Table ${tableNumber} — ${type === 'call_waiter' ? 'Call Waiter' : 'Request Bill'}`,
     body: 'Tap to view on the live orders board.',
     tag: `service-request-${created.id}`,
-  });
+  }, table.id);
 }
 
 /** Marks a request as handled. RLS restricts this to admins. */

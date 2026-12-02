@@ -15,11 +15,11 @@ const { createClient } = require('@supabase/supabase-js');
 const [, , email, password, role = 'manager'] = process.argv;
 
 if (!email || !password) {
-  console.error('Usage: node scripts/create-admin.js <email> <password> [manager|kitchen]');
+  console.error('Usage: node scripts/create-admin.js <email> <password> [manager|kitchen|captain]');
   process.exit(1);
 }
-if (!['manager', 'kitchen'].includes(role)) {
-  console.error('role must be "manager" or "kitchen"');
+if (!['manager', 'kitchen', 'captain'].includes(role)) {
+  console.error('role must be "manager", "kitchen" or "captain"');
   process.exit(1);
 }
 

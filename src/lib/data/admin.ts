@@ -6,6 +6,12 @@ export interface CurrentAdmin {
   id: string;
   email: string;
   role: AdminRole;
+  /** Name shown to other staff (falls back to the email's first part). */
+  name: string;
+}
+
+export function staffDisplayName(row: { name: string | null; email: string }): string {
+  return row.name?.trim() || row.email.split('@')[0];
 }
 
 /** Thrown when Supabase can't be reached or rate-limits us. Then we don't
@@ -54,10 +60,10 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
 
   const { data: admin, error: adminError } = await supabase
     .from('admin_users')
-    .select('id, email, role')
+    .select('id, email, role, name')
     .eq('id', user.id)
     .maybeSingle();
   if (adminError) throw new AuthUnavailableError(adminError);
 
-  return admin;
+  return admin ? { id: admin.id, email: admin.email, role: admin.role, name: staffDisplayName(admin) } : null;
 });

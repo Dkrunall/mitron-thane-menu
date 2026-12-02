@@ -125,7 +125,7 @@ async function placeOrderUnsafe(tableNumber: string) {
     title: `New order — Table ${tableNumber}`,
     body: orderItemsToInsert.map((i) => `${i.quantity}× ${itemById.get(i.menu_item_id)?.name ?? 'Item'}`).join(', '),
     tag: `new-order-${newOrderId}`,
-  });
+  }, table.id);
 
   redirect(`/order/status?table=${tableNumber}&order=${newOrderId}`);
 }
