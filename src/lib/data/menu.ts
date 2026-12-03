@@ -150,13 +150,13 @@ export async function getCategoryById(categoryId: string): Promise<MenuCategory 
 /** Single menu item with variants and its parent category — used by the customer item detail screen. */
 export async function getMenuItemById(
   itemId: string
-): Promise<{ item: MenuItem; categoryName: string; beverageMenu: BeverageMenu | null } | null> {
+): Promise<{ item: MenuItem; categoryName: string; sectionName: string; beverageMenu: BeverageMenu | null } | null> {
   const supabase = await createClient();
 
   const [{ data, error }, addons] = await Promise.all([
     supabase
       .from('menu_items')
-      .select(`${ITEM_COLUMNS}, categories ( name, beverage_menu )`)
+      .select(`${ITEM_COLUMNS}, categories ( name, section, beverage_menu )`)
       .eq('id', itemId)
       .maybeSingle(),
     loadAddons(supabase),
@@ -164,11 +164,12 @@ export async function getMenuItemById(
 
   if (error) throw error;
   if (!data) return null;
-  const category = (data as unknown as { categories: { name: string; beverage_menu: BeverageMenu | null } | null }).categories;
+  const category = (data as unknown as { categories: { name: string; section: string; beverage_menu: BeverageMenu | null } | null }).categories;
 
   return {
     item: toMenuItem(data as unknown as ItemRow, addons),
     categoryName: category?.name ?? 'Menu',
+    sectionName: category?.section ?? '',
     beverageMenu: category?.beverage_menu ?? null,
   };
 }

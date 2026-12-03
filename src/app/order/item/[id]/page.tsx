@@ -39,6 +39,7 @@ export default async function ItemPage({
       <ItemDetailView
         item={result.item}
         categoryName={result.categoryName}
+        sectionName={result.sectionName}
         tableNumber={tableNumber}
       />
     </OrderFrame>

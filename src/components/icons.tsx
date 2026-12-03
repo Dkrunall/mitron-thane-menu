@@ -224,3 +224,61 @@ export function ConciergeBellIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function DinnerPlateIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} {...props}>
+      <circle cx="12" cy="12" r="6.5" />
+      <circle cx="12" cy="12" r="3.8" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M2.2 4v4a1.2 1.2 0 0 0 2.4 0V4M3.4 9v11" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M21.6 20V4c-1.3.6-2.2 2.5-2.2 5.2 0 2.3.9 3 2.2 3" />
+    </svg>
+  );
+}
+
+export function BeerMugIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 8h11v11.5a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 5 19.5V8Z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M16 10.5h1.8a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H16" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 8a2.5 2.5 0 0 1 1.6-4.4 3 3 0 0 1 5.3-.4A2.6 2.6 0 0 1 16 5.5 2.4 2.4 0 0 1 16 8" />
+      <path strokeLinecap="round" d="M8.5 11.5v6M12.5 11.5v6" />
+    </svg>
+  );
+}
+
+export function WineGlassIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 2.5h9l.4 4.2a4.9 4.9 0 0 1-9.8 0l.4-4.2Z" />
+      <path strokeLinecap="round" d="M7.3 6.5h9.4M12 11.6v8.9M8.5 20.5h7" />
+    </svg>
+  );
+}
+
+export function TumblerIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 6h14l-1.4 12.6a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5 6Z" />
+      <path strokeLinecap="round" d="M5.8 12.5h12.4" />
+      <rect x="9" y="13.8" width="3.4" height="3.4" rx="0.6" transform="rotate(-12 10.7 15.5)" />
+    </svg>
+  );
+}
+
+export function ShotGlassIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 5h11l-1.6 14.2a1.5 1.5 0 0 1-1.5 1.3H9.6a1.5 1.5 0 0 1-1.5-1.3L6.5 5Z" />
+      <path strokeLinecap="round" d="M7.3 11h9.4" />
+    </svg>
+  );
+}
+
+export function BoltIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6l1-8Z" />
+    </svg>
+  );
+}

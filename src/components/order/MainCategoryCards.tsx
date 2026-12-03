@@ -7,6 +7,7 @@ import {
   CakeSliceIcon,
   CocktailIcon,
   CoffeeCupIcon,
+  ConciergeBellIcon,
   CupStrawIcon,
   ForkKnifeIcon,
   MocktailIcon,
@@ -23,6 +24,7 @@ const SECTION_ICON: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   Barista: CoffeeCupIcon,
   Beverages: CupStrawIcon,
   Desserts: CakeSliceIcon,
+  Extras: ConciergeBellIcon,
 };
 
 const DEFAULT_SECTION_IMAGES: Record<string, string> = {
@@ -33,7 +35,7 @@ const DEFAULT_SECTION_IMAGES: Record<string, string> = {
   Barista: '/categories/beverages.jpg',
   Beverages: '/categories/beverages.jpg',
   Desserts: '/categories/food.jpg',
-  Brunch: '/categories/brunch.jpg',
+  Extras: '/categories/bar.jpg',
 };
 
 /** First available photo within a section, for the card background —

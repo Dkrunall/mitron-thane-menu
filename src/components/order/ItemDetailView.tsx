@@ -11,14 +11,17 @@ import { formatPrice } from '@/lib/format';
 import { FssaiDietaryIcon } from './DietaryBadge';
 import { isValidImageSrc } from '@/lib/imageUrl';
 import { CheckIcon, WarningIcon } from '@/components/icons';
+import { ItemTypeIcon } from '@/lib/itemIcon';
 
 export function ItemDetailView({
   item,
   categoryName,
+  sectionName,
   tableNumber,
 }: {
   item: MenuItem;
   categoryName: string;
+  sectionName: string;
   tableNumber: string;
 }) {
   const router = useRouter();
@@ -133,8 +136,7 @@ export function ItemDetailView({
               </div>
             ) : (
               <div className="relative flex items-center justify-center h-28 w-28 rounded-full bg-[linear-gradient(135deg,#ff5722_0%,#e91e63_100%)] shadow-[0_10px_36px_rgba(255,87,34,0.45)]">
-                <span className="h-2 w-2 rounded-full bg-white/40 absolute -top-3" />
-                <span className="h-3 w-1.5 rounded-full bg-white/30 absolute -top-5" />
+                <ItemTypeIcon sectionName={sectionName} categoryName={categoryName} className="h-14 w-14 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]" aria-hidden="true" />
               </div>
             )}
           </div>
@@ -188,7 +190,7 @@ export function ItemDetailView({
               >
                 <div className="min-w-0">
                   <p className="text-sm font-extrabold text-zinc-100">{option.label ?? item.name}</p>
-                  {showPrices ? <p className="text-xs font-black text-zinc-400">{formatPrice(option.price)}</p> : null}
+                  {showPrices ? <p className="text-xs font-black text-zinc-400">{option.price === 0 ? 'Free' : formatPrice(option.price)}</p> : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <button
