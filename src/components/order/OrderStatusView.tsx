@@ -9,7 +9,10 @@ import { usePricesVisible } from '@/lib/prices/PricesContext';
 import {
   getNotificationPermission,
   isNotificationSupported,
+  keepAudioUnlocked,
+  playPreparingChime,
   playReadyChime,
+  playServedChime,
   primeAudio,
   requestNotificationPermission,
   showBrowserNotification,
@@ -124,6 +127,8 @@ export function OrderStatusView({
   const tableLabel = `T-${order.tableNumber}`;
   const shortOrderId = order.id.replace(/-/g, '').slice(0, 4).toUpperCase();
 
+  useEffect(() => keepAudioUnlocked(), []);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from an external browser API on mount
     setNotificationPermission(isNotificationSupported() ? getNotificationPermission() : 'unsupported');
@@ -142,16 +147,20 @@ export function OrderStatusView({
 
   const applyStatusUpdate = useCallback(
     (next: { status: OrderStatus; served_at: string | null }) => {
-      if (next.status === 'ready' && statusRef.current !== 'ready') {
+      if (next.status === 'preparing' && statusRef.current === 'placed') {
+        playPreparingChime();
+        vibrateIfSupported([150]);
+      } else if (next.status === 'ready' && statusRef.current !== 'ready') {
         playReadyChime();
-        vibrateIfSupported([200, 100, 200]);
+        vibrateIfSupported([400, 150, 400, 150, 600]);
         showBrowserNotification(
           'Your order is ready!',
           `Table ${order.tableNumber} — head to your table, staff is on the way.`,
           `order-status-${order.id}`
         );
       } else if (next.status === 'served' && statusRef.current !== 'served') {
-        vibrateIfSupported([200, 100, 200]);
+        playServedChime();
+        vibrateIfSupported([250, 120, 250]);
         showBrowserNotification(
           'Your order has been served 🍽️',
           `Table ${order.tableNumber} — enjoy your meal! Tap to rate your order.`,
@@ -344,6 +353,19 @@ export function OrderStatusView({
           <BellOffIcon className="h-3 w-3 shrink-0" />
           Keep this page open — you&apos;ll hear a chime when your order is ready.
         </p>
+      ) : null}
+      {order.status !== 'served' ? (
+        <button
+          type="button"
+          onClick={() => {
+            primeAudio();
+            playReadyChime();
+            vibrateIfSupported([400, 150, 400]);
+          }}
+          className="mx-auto flex items-center justify-center gap-1.5 text-[11px] font-semibold text-zinc-400 underline decoration-zinc-600 underline-offset-2 active:scale-95"
+        >
+          Sound on — tap to test
+        </button>
       ) : null}
       {notificationPermission === 'denied' ? (
         <p className="flex items-center justify-center gap-1.5 text-[11px] text-amber-200/60 text-center">

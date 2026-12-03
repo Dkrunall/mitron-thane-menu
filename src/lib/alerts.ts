@@ -16,7 +16,117 @@ function getAudioContext(): AudioContext | null {
 /** Call this from inside a click handler once, to satisfy browser autoplay
  *  policies before any later programmatic `playXChime()` call. */
 export function primeAudio() {
-  getAudioContext();
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  // Older iPhones only unlock Web Audio once something has actually played
+  // inside a tap, so play one silent sample.
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Nothing to unlock on this browser.
+  }
+}
+
+/**
+ * Keeps sound working on the guest's order page: any tap anywhere unlocks
+ * audio (needed on iPhone after a reload or a return visit), and coming
+ * back to the page wakes audio that the phone paused. Returns a cleanup.
+ */
+export function keepAudioUnlocked(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const unlock = () => primeAudio();
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && audioCtx?.state === 'suspended') {
+      void audioCtx.resume().catch(() => {});
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchend', unlock, { passive: true });
+  window.addEventListener('keydown', unlock);
+  document.addEventListener('visibilitychange', onVisible);
+  return () => {
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('touchend', unlock);
+    window.removeEventListener('keydown', unlock);
+    document.removeEventListener('visibilitychange', onVisible);
+  };
+}
+
+let guestBus: AudioNode | null = null;
+
+/** Guest chimes go through a limiter so stacked bell partials never clip. */
+function guestOutput(ctx: AudioContext): AudioNode {
+  if (guestBus && guestBus.context === ctx) return guestBus;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -8;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.25;
+  limiter.connect(ctx.destination);
+  guestBus = limiter;
+  return limiter;
+}
+
+/** A soft bell: a sine with two quieter overtones and a long natural fade. */
+function bell(ctx: AudioContext, freq: number, start: number, duration: number, volume: number) {
+  const out = guestOutput(ctx);
+  const partials: [number, number][] = [
+    [1, 1],
+    [2, 0.32],
+    [3.01, 0.12],
+  ];
+  for (const [ratio, level] of partials) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq * ratio;
+    const peak = volume * level;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+    // Higher overtones die away faster, like a real bell.
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration / ratio);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(start);
+    osc.stop(start + duration / ratio + 0.05);
+  }
+}
+
+/** Guest: kitchen has started the order. Gentle two-note rise. */
+export function playPreparingChime() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime + 0.02;
+  bell(ctx, 659.25, now, 0.9, 0.22); // E5
+  bell(ctx, 880, now + 0.18, 1.1, 0.24); // A5
+}
+
+/** Guest: order is ready. Bright rising arpeggio, played twice so it is
+ *  hard to miss at a busy table. */
+export function playReadyChime() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const notes = [1046.5, 1318.5, 1568, 2093]; // C6 E6 G6 C7
+  for (const round of [0, 1.35]) {
+    const t = ctx.currentTime + 0.02 + round;
+    notes.forEach((f, i) => bell(ctx, f, t + i * 0.12, i === notes.length - 1 ? 1.4 : 0.8, 0.3));
+  }
+}
+
+/** Guest: food is at the table. Warm major chord, then a high sparkle. */
+export function playServedChime() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime + 0.02;
+  bell(ctx, 783.99, now, 1.6, 0.22); // G5
+  bell(ctx, 987.77, now + 0.04, 1.6, 0.2); // B5
+  bell(ctx, 1174.66, now + 0.08, 1.6, 0.2); // D6
+  bell(ctx, 1567.98, now + 0.42, 1.8, 0.26); // G6
 }
 
 function tone(ctx: AudioContext, freq: number, startTime: number, duration: number, volume = 0.2) {
@@ -40,16 +150,6 @@ export function playNewOrderChime() {
   const now = ctx.currentTime;
   tone(ctx, 880, now, 0.16);
   tone(ctx, 1108, now + 0.16, 0.22);
-}
-
-/** Three-note "ta-da" for the customer's order going Ready. */
-export function playReadyChime() {
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  tone(ctx, 660, now, 0.13);
-  tone(ctx, 880, now + 0.15, 0.13);
-  tone(ctx, 1108, now + 0.3, 0.28);
 }
 
 /** Low double-buzz for an order that's been sitting unacknowledged too long. */
