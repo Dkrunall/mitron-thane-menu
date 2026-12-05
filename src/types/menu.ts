@@ -43,6 +43,8 @@ export interface MenuCategory {
   /** 'all_day' / 'party' for drinks categories (only the active one is shown
    *  to customers); null for Food, which is always shown. */
   beverageMenu: BeverageMenu | null;
+  /** Off = switched off by a manager for now: hidden from guests. */
+  isActive: boolean;
   items: MenuItem[];
 }
 

@@ -54,6 +54,29 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// The browser replaced this device's push address (it does this now and
+// then on its own). Subscribe again with the same key and tell the server,
+// so staff and guest alerts keep arriving without anyone reopening the app.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const oldSubscription = event.oldSubscription;
+  event.waitUntil(
+    (async () => {
+      let next = event.newSubscription;
+      if (!next && oldSubscription && oldSubscription.options) {
+        next = await self.registration.pushManager.subscribe(oldSubscription.options);
+      }
+      if (!next || !oldSubscription) return;
+      await fetch('/api/push/rotate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oldEndpoint: oldSubscription.endpoint, subscription: next.toJSON() }),
+      });
+    })().catch(() => {
+      // The staff app registers this device again on its next visit anyway.
+    })
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data && event.notification.data.url ? event.notification.data.url : '/';

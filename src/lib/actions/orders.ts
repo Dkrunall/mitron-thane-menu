@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { ActionError, toActionResult, type ActionResult } from '@/lib/actions/errors';
 import { getActiveBeverageMenu, isCategoryVisible } from '@/lib/data/beverageMenu';
 import type { BeverageMenu } from '@/types/database';
-import { notifyStaff } from '@/lib/push/notify';
+import { notifyNewOrder } from '@/lib/push/notify';
 
 const GENERIC_FAILURE_MESSAGE = 'Something went wrong placing your order. Please try again.';
 
@@ -121,11 +121,12 @@ async function placeOrderUnsafe(tableNumber: string) {
 
   // Background push to staff phones (Live Orders shows the same alert
   // in-page while it's open; matching tag collapses the two).
-  notifyStaff({
-    title: `New order — Table ${tableNumber}`,
-    body: orderItemsToInsert.map((i) => `${i.quantity}× ${itemById.get(i.menu_item_id)?.name ?? 'Item'}`).join(', '),
-    tag: `new-order-${newOrderId}`,
-  }, table.id);
+  notifyNewOrder({
+    id: newOrderId,
+    tableId: table.id,
+    tableNumber,
+    itemCount: orderItemsToInsert.reduce((n, i) => n + i.quantity, 0),
+  });
 
   redirect(`/order/status?table=${tableNumber}&order=${newOrderId}`);
 }
@@ -135,6 +136,7 @@ const RPC_ERROR_MESSAGES: Record<string, string> = {
   // Another guest at the table just sent these same items.
   cart_empty: 'This order was just sent from another phone at your table.',
   item_unavailable: 'One of the items in your cart is no longer available. Please review your cart.',
+  category_closed: 'Some items in your cart are not being served right now. Please remove them and try again.',
   addon_unavailable: 'An add-on in your cart is no longer offered. Please remove that dish and add it again.',
   menu_changed:
     'The drinks menu has changed since you added some drinks. Please remove them from your cart and add them again from the current menu.',

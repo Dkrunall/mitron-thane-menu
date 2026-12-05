@@ -101,6 +101,7 @@ export default async function AdminMenuPage() {
                         name={cat.name}
                         itemCount={cat.items.length}
                         imageUrl={cat.imageUrl}
+                        isActive={cat.isActive}
                       />
                     ))}
                   </div>

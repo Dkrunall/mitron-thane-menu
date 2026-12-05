@@ -55,6 +55,7 @@ export interface Database {
           sort_order: number;
           image_url: string | null;
           beverage_menu: BeverageMenu | null;
+          is_active: boolean;
           created_at: string;
         };
         Insert: {
@@ -64,6 +65,7 @@ export interface Database {
           sort_order?: number;
           image_url?: string | null;
           beverage_menu?: BeverageMenu | null;
+          is_active?: boolean;
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['categories']['Insert']>;
@@ -372,6 +374,11 @@ export interface Database {
           endpoint: string;
           p256dh: string;
           auth: string;
+          device_label: string | null;
+          user_agent: string | null;
+          last_seen_at: string;
+          last_success_at: string | null;
+          failure_count: number;
           created_at: string;
         };
         Insert: {
@@ -380,9 +387,88 @@ export interface Database {
           endpoint: string;
           p256dh: string;
           auth: string;
+          device_label?: string | null;
+          user_agent?: string | null;
+          last_seen_at?: string;
+          last_success_at?: string | null;
+          failure_count?: number;
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['staff_push_subscriptions']['Insert']>;
+        Relationships: [];
+      };
+      staff_notification_prefs: {
+        Row: {
+          user_id: string;
+          new_orders: boolean;
+          service_requests: boolean;
+          order_ready: boolean;
+          announcements: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          new_orders?: boolean;
+          service_requests?: boolean;
+          order_ready?: boolean;
+          announcements?: boolean;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['staff_notification_prefs']['Insert']>;
+        Relationships: [];
+      };
+      notification_jobs: {
+        Row: NotificationJobRow;
+        Insert: {
+          id?: string;
+          audience: 'staff' | 'guest';
+          event: NotificationEvent;
+          dedupe_key: string;
+          title: string;
+          body: string;
+          url?: string;
+          tag: string;
+          table_id?: string | null;
+          order_id?: string | null;
+          target_user_id?: string | null;
+          target_endpoint?: string | null;
+          expires_at?: string;
+          status?: NotificationJobStatus;
+          attempts?: number;
+          next_attempt_at?: string;
+          locked_at?: string | null;
+          delivered?: number;
+          failed?: number;
+          last_error?: string | null;
+          created_at?: string;
+          finished_at?: string | null;
+        };
+        Update: Partial<Database['public']['Tables']['notification_jobs']['Insert']>;
+        Relationships: [];
+      };
+      notification_deliveries: {
+        Row: {
+          id: number;
+          job_id: string;
+          subscription_id: string | null;
+          user_id: string | null;
+          push_service: string | null;
+          ok: boolean;
+          status_code: number | null;
+          error: string | null;
+          created_at: string;
+        };
+        Insert: {
+          job_id: string;
+          subscription_id?: string | null;
+          user_id?: string | null;
+          push_service?: string | null;
+          ok: boolean;
+          status_code?: number | null;
+          error?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['notification_deliveries']['Insert']>;
         Relationships: [];
       };
       push_subscriptions: {
@@ -466,6 +552,30 @@ export interface Database {
         Args: { p_table_number: string; p_cart_item_ids: string[] };
         Returns: string;
       };
+      is_manager: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      register_staff_device: {
+        Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_label?: string | null; p_user_agent?: string | null };
+        Returns: string;
+      };
+      forget_push_device: {
+        Args: { p_endpoint: string };
+        Returns: undefined;
+      };
+      rotate_push_endpoint: {
+        Args: { p_old_endpoint: string; p_new_endpoint: string; p_p256dh: string; p_auth: string };
+        Returns: undefined;
+      };
+      claim_notification_jobs: {
+        Args: { p_limit?: number; p_job_id?: string | null };
+        Returns: NotificationJobRow[];
+      };
+      prune_notification_jobs: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
     };
     Enums: {
       order_status: OrderStatus;
@@ -477,3 +587,31 @@ export interface Database {
     CompositeTypes: Record<string, never>;
   };
 }
+
+export type NotificationEvent = 'new_order' | 'service_request' | 'order_ready' | 'announcement' | 'order_status' | 'test';
+export type NotificationJobStatus = 'pending' | 'sending' | 'done' | 'failed';
+
+export type NotificationJobRow = {
+  id: string;
+  audience: 'staff' | 'guest';
+  event: NotificationEvent;
+  dedupe_key: string;
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+  table_id: string | null;
+  order_id: string | null;
+  target_user_id: string | null;
+  target_endpoint: string | null;
+  expires_at: string;
+  status: NotificationJobStatus;
+  attempts: number;
+  next_attempt_at: string;
+  locked_at: string | null;
+  delivered: number;
+  failed: number;
+  last_error: string | null;
+  created_at: string;
+  finished_at: string | null;
+};

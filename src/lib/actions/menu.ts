@@ -285,6 +285,17 @@ export async function deleteMenuItem(id: string): Promise<ActionResult> {
   });
 }
 
+/** Switch a whole subcategory on or off for guests (nothing is deleted). */
+export async function setCategoryActive(id: string, isActive: boolean): Promise<ActionResult> {
+  return withSafeErrors(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.from('categories').update({ is_active: isActive }).eq('id', id);
+    if (error) throw error;
+    revalidatePath('/admin/menu');
+    revalidatePath('/order');
+  });
+}
+
 export async function setMenuItemAvailability(id: string, isAvailable: boolean): Promise<ActionResult> {
   return withSafeErrors(async () => {
     const supabase = await createClient();

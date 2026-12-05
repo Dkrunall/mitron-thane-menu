@@ -11,6 +11,7 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
   const navLinks = [
     { href: '/admin/dashboard', label: 'Live Orders' },
     ...(admin.role === 'captain' ? [{ href: '/admin/shift', label: 'My Tables' }] : []),
+    { href: '/admin/alerts', label: 'Alerts' },
     ...(admin.role === 'manager'
       ? [
           { href: '/admin/shift', label: "Today's Tables" },

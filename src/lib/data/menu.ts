@@ -85,7 +85,7 @@ export async function getMenuSections(): Promise<MenuSection[]> {
   const [{ data, error }, addons] = await Promise.all([
     supabase
       .from('categories')
-      .select(`id, name, section, sort_order, image_url, beverage_menu, menu_items ( ${ITEM_COLUMNS} )`)
+      .select(`id, name, section, sort_order, image_url, beverage_menu, is_active, menu_items ( ${ITEM_COLUMNS} )`)
       .order('sort_order', { ascending: true })
       .order('sort_order', { ascending: true, referencedTable: 'menu_items' }),
     loadAddons(supabase),
@@ -100,6 +100,7 @@ export async function getMenuSections(): Promise<MenuSection[]> {
     sortOrder: cat.sort_order,
     imageUrl: cat.image_url,
     beverageMenu: cat.beverage_menu,
+    isActive: cat.is_active,
     items: ((cat.menu_items ?? []) as unknown as ItemRow[])
       .map((item) => toMenuItem(item, addons))
       .sort((a, b) => a.sortOrder - b.sortOrder),
@@ -125,7 +126,7 @@ export async function getCategoryById(categoryId: string): Promise<MenuCategory 
   const [{ data: cat, error }, addons] = await Promise.all([
     supabase
       .from('categories')
-      .select(`id, name, section, sort_order, image_url, beverage_menu, menu_items ( ${ITEM_COLUMNS} )`)
+      .select(`id, name, section, sort_order, image_url, beverage_menu, is_active, menu_items ( ${ITEM_COLUMNS} )`)
       .eq('id', categoryId)
       .maybeSingle(),
     loadAddons(supabase),
@@ -141,6 +142,7 @@ export async function getCategoryById(categoryId: string): Promise<MenuCategory 
     sortOrder: cat.sort_order,
     imageUrl: cat.image_url,
     beverageMenu: cat.beverage_menu,
+    isActive: cat.is_active,
     items: ((cat.menu_items ?? []) as unknown as ItemRow[])
       .map((item) => toMenuItem(item, addons))
       .sort((a, b) => a.sortOrder - b.sortOrder),
@@ -150,13 +152,13 @@ export async function getCategoryById(categoryId: string): Promise<MenuCategory 
 /** Single menu item with variants and its parent category — used by the customer item detail screen. */
 export async function getMenuItemById(
   itemId: string
-): Promise<{ item: MenuItem; categoryName: string; sectionName: string; beverageMenu: BeverageMenu | null } | null> {
+): Promise<{ item: MenuItem; categoryName: string; sectionName: string; beverageMenu: BeverageMenu | null; categoryActive: boolean } | null> {
   const supabase = await createClient();
 
   const [{ data, error }, addons] = await Promise.all([
     supabase
       .from('menu_items')
-      .select(`${ITEM_COLUMNS}, categories ( name, section, beverage_menu )`)
+      .select(`${ITEM_COLUMNS}, categories ( name, section, beverage_menu, is_active )`)
       .eq('id', itemId)
       .maybeSingle(),
     loadAddons(supabase),
@@ -164,12 +166,13 @@ export async function getMenuItemById(
 
   if (error) throw error;
   if (!data) return null;
-  const category = (data as unknown as { categories: { name: string; section: string; beverage_menu: BeverageMenu | null } | null }).categories;
+  const category = (data as unknown as { categories: { name: string; section: string; beverage_menu: BeverageMenu | null; is_active: boolean } | null }).categories;
 
   return {
     item: toMenuItem(data as unknown as ItemRow, addons),
     categoryName: category?.name ?? 'Menu',
     sectionName: category?.section ?? '',
     beverageMenu: category?.beverage_menu ?? null,
+    categoryActive: category?.is_active ?? true,
   };
 }

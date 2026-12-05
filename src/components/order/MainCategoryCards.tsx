@@ -53,6 +53,38 @@ function representativeImage(section: MenuSection): string | null {
   return DEFAULT_SECTION_IMAGES[section.section] ?? '/categories/food.jpg';
 }
 
+const EXTRAS = 'Extras';
+
+/** The Extras card: full width, glowing, above every other section. */
+function ExtrasCard({ section, onSelect }: { section: MenuSection; onSelect: (section: string) => void }) {
+  const names = section.categories.flatMap((c) => c.items.map((i) => i.name));
+  const preview = names.slice(0, 4).join(', ');
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(section.section)}
+      className="col-span-2 relative flex items-center gap-4 overflow-hidden rounded-2xl border-2 border-[#ff6830]/70 bg-[linear-gradient(110deg,rgba(255,104,48,0.22)_0%,rgba(233,30,99,0.14)_55%,rgba(18,18,22,0.9)_100%)] p-4 text-left shadow-[0_0_28px_rgba(255,104,48,0.35)] transition-all active:scale-[0.98] cursor-pointer"
+    >
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#ff5722_0%,#e91e63_100%)] text-white shadow-[0_6px_20px_rgba(255,87,34,0.45)]">
+        <ConciergeBellIcon className="h-7 w-7" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="display text-2xl text-white tracking-wide">Extras</span>
+          <span className="rounded-full bg-[#ff6830] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-black">
+            Ask anytime
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate text-xs font-semibold text-zinc-300">
+          {preview}
+          {names.length > 4 ? ' & more' : ''}
+        </span>
+      </span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white">→</span>
+    </button>
+  );
+}
+
 function totalItemCount(section: MenuSection): number {
   return section.categories.reduce((n, cat) => n + cat.items.length, 0);
 }
@@ -70,9 +102,18 @@ export function MainCategoryCards({
   sections: MenuSection[];
   onSelect: (section: string) => void;
 }) {
+  // Extras (ice, plates, cutlery...) always sits first, full width.
+  const ordered = [
+    ...sections.filter((s) => s.section === EXTRAS),
+    ...sections.filter((s) => s.section !== EXTRAS),
+  ];
+
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4">
-      {sections.map((section) => {
+      {ordered.map((section) => {
+        if (section.section === EXTRAS) {
+          return <ExtrasCard key={section.section} section={section} onSelect={onSelect} />;
+        }
         const image = representativeImage(section);
         const itemCount = totalItemCount(section);
         const SectionIcon = SECTION_ICON[section.section] ?? PlateIcon;

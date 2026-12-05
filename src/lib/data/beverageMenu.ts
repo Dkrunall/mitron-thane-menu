@@ -22,9 +22,13 @@ export function isCategoryVisible(categoryMenu: BeverageMenu | null, activeMenu:
   return categoryMenu === null || categoryMenu === activeMenu;
 }
 
-/** Drops the categories of whichever beverage menu is switched off, and any section left empty. */
+/** Guest view: drops the categories of whichever beverage menu is switched
+ *  off, subcategories a manager has switched off, and any section left empty. */
 export function filterSectionsForBeverageMenu(sections: MenuSection[], activeMenu: BeverageMenu): MenuSection[] {
   return sections
-    .map((s) => ({ ...s, categories: s.categories.filter((c) => isCategoryVisible(c.beverageMenu, activeMenu)) }))
+    .map((s) => ({
+      ...s,
+      categories: s.categories.filter((c) => c.isActive && isCategoryVisible(c.beverageMenu, activeMenu)),
+    }))
     .filter((s) => s.categories.length > 0);
 }

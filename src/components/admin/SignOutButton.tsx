@@ -2,7 +2,7 @@
 
 import { useTransition } from 'react';
 import { signOut } from '@/lib/actions/auth';
-import { unsubscribeStaffPush } from '@/lib/actions/push';
+import { forgetThisDevice } from '@/lib/push/staffDevice';
 
 /**
  * Signing out also stops background order alerts on this phone, so a
@@ -16,9 +16,7 @@ export function SignOutButton() {
   function handleSignOut() {
     startTransition(async () => {
       try {
-        const registration = await navigator.serviceWorker?.getRegistration();
-        const subscription = await registration?.pushManager?.getSubscription();
-        if (subscription) await unsubscribeStaffPush(subscription.endpoint);
+        await forgetThisDevice();
       } catch {
         // Never block sign-out on this.
       }

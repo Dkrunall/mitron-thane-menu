@@ -30,7 +30,7 @@ export default async function ItemPage({
   const supabase = await createClient();
   const [result, activeMenu] = await Promise.all([getMenuItemById(id), getActiveBeverageMenu(supabase)]);
   // Drinks from the beverage menu that's switched off aren't orderable.
-  if (!result || !isCategoryVisible(result.beverageMenu, activeMenu)) {
+  if (!result || !result.categoryActive || !isCategoryVisible(result.beverageMenu, activeMenu)) {
     return notFound();
   }
 

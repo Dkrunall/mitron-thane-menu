@@ -1,16 +1,23 @@
 'use client';
 
 import { throwIfActionError } from '@/lib/actions/errors';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import { signIn } from '@/lib/actions/auth';
 import { WarningIcon } from '@/components/icons';
+import { forgetThisDevice } from '@/lib/push/staffDevice';
 
 export function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Whoever used this phone before (signed out, or their session ran out)
+  // stops getting staff alerts here; the next person turns them on again.
+  useEffect(() => {
+    void forgetThisDevice();
+  }, []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
