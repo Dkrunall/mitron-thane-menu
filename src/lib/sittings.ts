@@ -1,7 +1,7 @@
 // Shared "sitting" heuristic — used to group a table's orders into
 // separate parties/seatings both on the admin Live Orders Board and the
-// customer-facing running-total display (see getTableRunningTotal in
-// lib/data/orders.ts). The schema has no formal checkout/session concept:
+// customer-facing running-total display (table_running_total in
+// 0027_guest_access_functions.sql uses the same 90 minutes). The schema has no formal checkout/session concept:
 // a `table_id` is a fixed physical table reused by unrelated parties over
 // days/weeks, so "this table's orders" alone isn't the same as "this
 // table's current sitting". A gap this long between consecutive orders at

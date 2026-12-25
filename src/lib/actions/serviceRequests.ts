@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createGuestClient } from '@/lib/supabase/guest';
 import { ActionError, toActionResult, type ActionResult } from '@/lib/actions/errors';
 import type { ServiceRequestType } from '@/types/database';
 import { notifyServiceRequest } from '@/lib/push/notify';
@@ -40,7 +41,7 @@ export async function createServiceRequest(tableNumber: string, type: ServiceReq
 
 async function createServiceRequestUnsafe(tableNumber: string, type: ServiceRequestType) {
   if (type !== 'call_waiter' && type !== 'request_bill') throw new ActionError('Unknown request.');
-  const supabase = await createClient();
+  const supabase = createGuestClient({ table: tableNumber });
 
   const { data: table, error: tableError } = await supabase
     .from('tables')

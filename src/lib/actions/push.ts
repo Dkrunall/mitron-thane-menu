@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { createGuestClient } from '@/lib/supabase/guest';
 import { getCurrentAdmin } from '@/lib/data/admin';
 import { requireManager } from '@/lib/actions/requireManager';
 import { ActionError, toActionResult, type ActionResult } from '@/lib/actions/errors';
@@ -29,7 +30,7 @@ function validSubscription(s: PushSubscriptionInput | null | undefined): s is Pu
  */
 export async function subscribeToOrderPush(orderId: string, subscription: PushSubscriptionInput) {
   if (!validSubscription(subscription)) return;
-  const supabase = await createClient();
+  const supabase = createGuestClient({ order: orderId });
   // A plain insert: guests have no SELECT policy here, which an upsert needs.
   const { error } = await supabase.from('push_subscriptions').insert({
     order_id: orderId,

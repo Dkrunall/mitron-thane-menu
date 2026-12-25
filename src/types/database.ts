@@ -554,6 +554,10 @@ export interface Database {
         Args: { p_table_number: string; p_cart_item_ids: string[] };
         Returns: string;
       };
+      table_running_total: {
+        Args: { p_order_id: string };
+        Returns: { total_amount: number; order_count: number }[];
+      };
       save_item_sizes: {
         Args: { p_item_id: string; p_sizes: { id: string | null; label: string; price: number }[] };
         Returns: undefined;

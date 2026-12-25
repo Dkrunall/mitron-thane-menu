@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { groupIntoSittings } from '@/lib/sittings';
 import type { Database } from '@/types/database';
 
 export interface TableRunningTotal {
@@ -8,38 +7,17 @@ export interface TableRunningTotal {
 }
 
 /**
- * Used by the customer status screen's optional "running total" display —
- * scoped to the table's current sitting only (see lib/sittings.ts), not
- * every order ever placed at this table number.
- *
- * Kept in its own file (no server-only imports) rather than alongside
- * getOrderForTable in lib/data/orders.ts, specifically so it can be
- * value-imported from a client component (OrderStatusView, for live
- * refetches as other orders come in) without pulling that file's
- * `next/headers`-based server client into the client bundle. Takes an
- * explicit client (same pattern as fetchActiveOrders/fetchOrderHistory) so
- * the status page's initial server-rendered total and its live
- * client-side refetches share one implementation.
+ * The customer status screen's "running total": everything ordered in the
+ * same sitting as this order. Worked out in the database (0027), so a
+ * guest never reads the table's other orders. No server-only imports: the
+ * status page and its live refetches in the browser share this.
  */
 export async function getTableRunningTotal(
-  tableNumber: string,
+  orderId: string,
   supabase: SupabaseClient<Database>
 ): Promise<TableRunningTotal> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, created_at, tables!inner(table_number), order_items(quantity, price_at_order)')
-    .eq('tables.table_number', tableNumber);
+  const { data, error } = await supabase.rpc('table_running_total', { p_order_id: orderId });
   if (error) throw error;
-
-  const sittings = groupIntoSittings(data ?? [], (o) => new Date(o.created_at).getTime());
-  const currentSitting = sittings[sittings.length - 1] ?? [];
-
-  let totalAmount = 0;
-  for (const order of currentSitting) {
-    for (const item of order.order_items ?? []) {
-      totalAmount += Number(item.price_at_order) * item.quantity;
-    }
-  }
-
-  return { totalAmount, orderCount: currentSitting.length };
+  const row = data?.[0];
+  return { totalAmount: Number(row?.total_amount ?? 0), orderCount: row?.order_count ?? 0 };
 }

@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/client';
+import { createGuestClient } from '@/lib/supabase/guest';
+import { useGuestLive } from '@/lib/useGuestLive';
 import { useRefetchOnFocus } from '@/lib/useRefetchOnFocus';
 import { formatPrice } from '@/lib/format';
 import { usePricesVisible } from '@/lib/prices/PricesContext';
@@ -120,6 +121,10 @@ export function OrderStatusView({
 }) {
   const [order, setOrder] = useState(initialOrder);
   const statusRef = useRef(order.status);
+  const supabase = useMemo(
+    () => createGuestClient({ table: order.tableNumber, order: order.id }),
+    [order.tableNumber, order.id]
+  );
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported' | null>(null);
   const [liveRunningTotal, setLiveRunningTotal] = useState(runningTotal);
   const showPrices = usePricesVisible();
@@ -173,26 +178,7 @@ export function OrderStatusView({
     [order.tableNumber, order.id]
   );
 
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`order-status-${order.id}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${order.id}` },
-        (payload) => {
-          applyStatusUpdate(payload.new as { status: OrderStatus; served_at: string | null });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [order.id, applyStatusUpdate]);
-
   const refetchStatus = useCallback(async () => {
-    const supabase = createClient();
     try {
       const { data, error } = await supabase.from('orders').select('status, served_at').eq('id', order.id).maybeSingle();
       if (error) throw error;
@@ -200,25 +186,23 @@ export function OrderStatusView({
     } catch (err) {
       console.error('Failed to refresh order status:', err);
     }
-  }, [order.id, applyStatusUpdate]);
+  }, [supabase, order.id, applyStatusUpdate]);
 
   const hasRunningTotal = runningTotal !== undefined;
   const refetchRunningTotal = useCallback(async () => {
     if (!hasRunningTotal) return;
-    const supabase = createClient();
     try {
-      const next = await getTableRunningTotal(order.tableNumber, supabase);
+      const next = await getTableRunningTotal(order.id, supabase);
       setLiveRunningTotal(next);
     } catch (err) {
       console.error('Failed to refresh table running total:', err);
     }
-  }, [order.tableNumber, hasRunningTotal]);
+  }, [supabase, order.id, hasRunningTotal]);
 
   const [tableId, setTableId] = useState<string | null>(null);
   useEffect(() => {
     if (!hasRunningTotal) return;
     let cancelled = false;
-    const supabase = createClient();
     supabase
       .from('tables')
       .select('id')
@@ -230,24 +214,10 @@ export function OrderStatusView({
     return () => {
       cancelled = true;
     };
-  }, [order.tableNumber, hasRunningTotal]);
+  }, [supabase, order.tableNumber, hasRunningTotal]);
 
-  useEffect(() => {
-    if (!tableId) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`table-running-total-${tableId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'orders', filter: `table_id=eq.${tableId}` },
-        () => refetchRunningTotal()
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [tableId, refetchRunningTotal]);
+  useGuestLive(supabase, tableId ? `guest-orders:${tableId}` : null, refetchRunningTotal, null);
+  useGuestLive(supabase, `guest-order:${order.id}`, refetchStatus, null);
 
   const refetchAll = useCallback(() => {
     refetchStatus();

@@ -1,13 +1,15 @@
 'use client';
 
 import { throwIfActionError } from '@/lib/actions/errors';
-import { useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createGuestClient } from '@/lib/supabase/guest';
+import { useGuestLive } from '@/lib/useGuestLive';
+import { useRefetchOnFocus } from '@/lib/useRefetchOnFocus';
 import { createServiceRequest } from '@/lib/actions/serviceRequests';
 import { BellIcon, CheckIcon, DocumentIcon, WarningIcon } from '@/components/icons';
-import type { Database, ServiceRequestType } from '@/types/database';
+import type { ServiceRequestType } from '@/types/database';
 
-type ServiceRequestRow = Database['public']['Tables']['service_requests']['Row'];
+const POLL_MS = 20 * 1000;
 
 /**
  * Table-shared, realtime-synced "Call Waiter" / "Request Bill" buttons —
@@ -22,63 +24,57 @@ export function ServiceRequestButtons({ tableNumber }: { tableNumber: string }) 
   });
   const [error, setError] = useState<string | null>(null);
 
+  const supabase = useMemo(() => createGuestClient({ table: tableNumber }), [tableNumber]);
+  const [tableId, setTableId] = useState<string | null>(null);
+  // While a tap is being sent, a re-read must not flip the button back.
+  const sendingRef = useRef(0);
+
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    async function init() {
-      const { data: table } = await supabase
-        .from('tables')
-        .select('id')
-        .eq('table_number', tableNumber)
-        .eq('is_active', true)
-        .maybeSingle();
-      if (cancelled || !table) return;
-
-      const { data: rows } = await supabase
-        .from('service_requests')
-        .select('type')
-        .eq('table_id', table.id)
-        .eq('status', 'pending');
-      if (cancelled) return;
-      const rowTypes = new Set((rows ?? []).map((r) => r.type));
-      setPending({ call_waiter: rowTypes.has('call_waiter'), request_bill: rowTypes.has('request_bill') });
-
-      channel = supabase
-        .channel(`service-requests-${table.id}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'service_requests', filter: `table_id=eq.${table.id}` },
-          (payload) => {
-            const row = (payload.new ?? payload.old) as ServiceRequestRow | undefined;
-            if (!row) return;
-            setPending((prev) => ({
-              ...prev,
-              [row.type]: payload.eventType !== 'DELETE' && (payload.new as ServiceRequestRow)?.status === 'pending',
-            }));
-          }
-        )
-        .subscribe();
-    }
-
-    init();
-
+    supabase
+      .from('tables')
+      .select('id')
+      .eq('table_number', tableNumber)
+      .eq('is_active', true)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data) setTableId(data.id);
+      });
     return () => {
       cancelled = true;
-      if (channel) supabase.removeChannel(channel);
     };
-  }, [tableNumber]);
+  }, [supabase, tableNumber]);
+
+  const refetch = useCallback(async () => {
+    if (!tableId) return;
+    const { data, error } = await supabase
+      .from('service_requests')
+      .select('type')
+      .eq('table_id', tableId)
+      .eq('status', 'pending');
+    if (error || sendingRef.current > 0) return;
+    const types = new Set(data.map((r) => r.type));
+    setPending({ call_waiter: types.has('call_waiter'), request_bill: types.has('request_bill') });
+  }, [supabase, tableId]);
+
+  useEffect(() => {
+    void refetch();
+  }, [refetch]);
+  useRefetchOnFocus(refetch);
+  useGuestLive(supabase, tableId ? `guest-requests:${tableId}` : null, refetch, POLL_MS);
 
   async function handleRequest(type: ServiceRequestType) {
     if (pending[type]) return;
     setError(null);
     setPending((prev) => ({ ...prev, [type]: true }));
+    sendingRef.current += 1;
     try {
       throwIfActionError(await createServiceRequest(tableNumber, type));
     } catch {
       setPending((prev) => ({ ...prev, [type]: false }));
       setError('Could not reach the kitchen. Please ask a staff member directly.');
+    } finally {
+      sendingRef.current -= 1;
     }
   }
 

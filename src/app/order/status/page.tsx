@@ -5,7 +5,7 @@ import { OrderStatusView } from '@/components/order/OrderStatusView';
 import { getOrderForTable } from '@/lib/data/orders';
 import { getTableRunningTotal } from '@/lib/data/tableRunningTotal';
 import { getFeedbackForOrder } from '@/lib/data/feedback';
-import { createClient } from '@/lib/supabase/server';
+import { createGuestClient } from '@/lib/supabase/guest';
 
 export default async function OrderStatusPage({
   searchParams,
@@ -35,8 +35,11 @@ export default async function OrderStatusPage({
   }
 
   const feedback = order.status === 'served' ? await getFeedbackForOrder(order.id) : null;
-  const supabase = await createClient();
-  const runningTotal = await getTableRunningTotal(tableNumber, supabase);
+  // An extra: the order itself must show even if this can't be loaded.
+  const runningTotal = await getTableRunningTotal(order.id, createGuestClient({ order: order.id })).catch((err) => {
+    console.error('Failed to load table running total:', err);
+    return { totalAmount: 0, orderCount: 0 };
+  });
 
   return (
     <OrderFrame tableNumber={tableNumber} showCartBar={false}>

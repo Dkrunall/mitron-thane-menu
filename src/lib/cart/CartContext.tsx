@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { createGuestClient } from '@/lib/supabase/guest';
+import { useGuestLive } from '@/lib/useGuestLive';
 import { useRefetchOnFocus } from '@/lib/useRefetchOnFocus';
 import type { Database } from '@/types/database';
 
@@ -40,6 +41,9 @@ interface CartContextValue {
   guestName: string;
   setGuestName: (name: string) => void;
 }
+
+/** Safety net behind the live pings. */
+const CART_POLL_MS = 15 * 1000;
 
 const CartContext = createContext<CartContextValue | null>(null);
 
@@ -97,9 +101,9 @@ function loadOrCreateGuestIdentity(tableNumber: string): { guestId: string; gues
  * scanned the same table's QR reads and writes the same `cart_items` rows,
  * so a group can build one order together and watch it update live as each
  * person adds their own dish. Mutations are applied optimistically to local
- * state and mirrored to Supabase; the realtime subscription reconciles
- * whatever any device (including this one) actually persisted, so a slow
- * network never leaves two phones looking at different carts for long.
+ * state and mirrored to Supabase; the cart is then re-read, here and on
+ * every other phone at the table (see useGuestLive), so a slow network
+ * never leaves two phones looking at different carts for long.
  */
 export function CartProvider({
   tableNumber,
@@ -110,7 +114,13 @@ export function CartProvider({
 }) {
   const [identity, setIdentity] = useState<{ guestId: string; guestName: string } | null>(null);
   const [lines, setLines] = useState<CartLine[]>([]);
+  const supabase = useMemo(() => createGuestClient({ table: tableNumber }), [tableNumber]);
+  const [tableId, setTableId] = useState<string | null>(null);
   const tableIdRef = useRef<string | null>(null);
+  // While this phone is still saving something, a re-read could briefly
+  // undo it on screen; the last save re-reads instead.
+  const savingRef = useRef(0);
+  const readRef = useRef(0);
   // Latest lines for addLine, which may run after a wait (see its retry)
   // and must not merge into a stale snapshot.
   const linesRef = useRef<CartLine[]>([]);
@@ -125,12 +135,9 @@ export function CartProvider({
     setIdentity(loadOrCreateGuestIdentity(tableNumber));
   }, [tableNumber]);
 
-  // Resolve table_number -> table_id, then load the current shared cart and
-  // subscribe to live changes from every other device at this table.
+  // Resolve table_number -> table_id and load the current shared cart.
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
 
     async function init() {
       const { data: table } = await supabase
@@ -149,51 +156,25 @@ export function CartProvider({
       if (cancelled) return;
       setLines((rows ?? []).map(rowToLine));
 
-      channel = supabase
-        .channel(`table-cart-${table.id}`)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'cart_items', filter: `table_id=eq.${table.id}` },
-          (payload) => {
-            if (payload.eventType === 'DELETE') {
-              const deletedId = (payload.old as { id: string }).id;
-              setLines((prev) => prev.filter((l) => l.id !== deletedId));
-              return;
-            }
-            const line = rowToLine(payload.new as CartItemRow);
-            setLines((prev) => {
-              const idx = prev.findIndex((l) => l.id === line.id);
-              if (idx === -1) return [...prev, line];
-              const next = [...prev];
-              next[idx] = line;
-              return next;
-            });
-          }
-        )
-        .subscribe();
-
       // Only now accept adds: setting this before the initial load meant a
       // fast tap's line could be overwritten by that load's older snapshot.
       tableIdRef.current = table.id;
+      setTableId(table.id);
     }
 
     init();
 
     return () => {
       cancelled = true;
-      if (channel) supabase.removeChannel(channel);
     };
-  }, [tableNumber]);
+  }, [supabase, tableNumber]);
 
-  // Belt-and-suspenders for the realtime subscription above: mobile
-  // browsers suspend a backgrounded tab's websocket, and Realtime doesn't
-  // replay events missed while it was down. A guest who adds something,
-  // locks their phone, then comes back could otherwise be looking at a
-  // cart that's missing whatever another guest at the table added in the
-  // meantime — this forces a resync the moment the page is looked at again.
+  // Re-reads the table's cart: after a ping that someone changed it, after
+  // this phone's own changes, every few seconds, and when the page is
+  // looked at again (phones suspend background tabs' live connections).
   const refetchCart = useCallback(async () => {
     if (!tableIdRef.current) return;
-    const supabase = createClient();
+    const read = ++readRef.current;
     try {
       const { data: rows, error } = await supabase
         .from('cart_items')
@@ -201,12 +182,29 @@ export function CartProvider({
         .eq('table_id', tableIdRef.current)
         .order('created_at', { ascending: true });
       if (error) throw error;
+      // A newer read has started, or this phone is saving: this is old news.
+      if (read !== readRef.current || savingRef.current > 0) return;
       setLines((rows ?? []).map(rowToLine));
     } catch (err) {
       console.error('Failed to refresh cart:', err);
     }
-  }, []);
+  }, [supabase]);
   useRefetchOnFocus(refetchCart);
+  useGuestLive(supabase, tableId ? `guest-cart:${tableId}` : null, refetchCart, CART_POLL_MS);
+
+  /** Runs a change to the cart, then shows what the cart really is. */
+  const save = useCallback(
+    async <T,>(change: () => PromiseLike<T>): Promise<T> => {
+      savingRef.current += 1;
+      try {
+        return await change();
+      } finally {
+        savingRef.current -= 1;
+        if (savingRef.current === 0) void refetchCart();
+      }
+    },
+    [refetchCart]
+  );
 
   const addLine = useCallback(
     (input: Omit<CartLine, 'id' | 'quantity' | 'guestId' | 'guestName'> & { quantity: number }): Promise<boolean> => {
@@ -218,7 +216,6 @@ export function CartProvider({
       // to cart!" even when the write failed or was cut off by the page
       // navigating back — and the item silently never reached the cart.
       async function performInsert(): Promise<boolean> {
-        const supabase = createClient();
         const existing = linesRef.current.find(
           (l) =>
             l.guestId === currentIdentity.guestId &&
@@ -243,8 +240,8 @@ export function CartProvider({
           }
           if (updated.length > 0) return true;
           // The line is gone (ordered, or the cart expired) and this phone
-          // hadn't heard yet: show the real cart and add a fresh line.
-          await refetchCart();
+          // hadn't heard yet: add a fresh line instead.
+          setLines((prev) => prev.filter((l) => l.id !== existing.id));
         }
 
         const id = crypto.randomUUID();
@@ -278,7 +275,7 @@ export function CartProvider({
         return true;
       }
 
-      if (tableIdRef.current) return performInsert();
+      if (tableIdRef.current) return save(performInsert);
 
       // The table/cart lookup (see init() below) hasn't resolved yet —
       // e.g. a customer tapping "+ Add" within the first instant the menu
@@ -292,7 +289,7 @@ export function CartProvider({
           attempts += 1;
           if (tableIdRef.current) {
             clearInterval(retry);
-            void performInsert().then(resolve);
+            void save(performInsert).then(resolve, () => resolve(false));
           } else if (attempts >= 60) {
             clearInterval(retry);
             resolve(false);
@@ -300,39 +297,29 @@ export function CartProvider({
         }, 150);
       });
     },
-    [identity, refetchCart]
+    [identity, supabase, save]
   );
 
-  const updateQuantity = useCallback((id: string, quantity: number) => {
-    const supabase = createClient();
-    if (quantity <= 0) {
-      setLines((prev) => prev.filter((l) => l.id !== id));
-      supabase.from('cart_items').delete().eq('id', id).then();
-      return;
-    }
-    setLines((prev) => prev.map((l) => (l.id === id ? { ...l, quantity } : l)));
-    supabase
-      .from('cart_items')
-      .update({ quantity })
-      .eq('id', id)
-      .select('id')
-      .then(({ data, error }) => {
-        // Not saved, or the line is gone: show what the table's cart really is.
-        if (error || data.length === 0) void refetchCart();
-      });
-  }, [refetchCart]);
+  const updateQuantity = useCallback(
+    (id: string, quantity: number) => {
+      if (quantity <= 0) {
+        setLines((prev) => prev.filter((l) => l.id !== id));
+        void save(() => supabase.from('cart_items').delete().eq('id', id));
+        return;
+      }
+      setLines((prev) => prev.map((l) => (l.id === id ? { ...l, quantity } : l)));
+      void save(() => supabase.from('cart_items').update({ quantity }).eq('id', id));
+    },
+    [supabase, save]
+  );
 
-  const removeLine = useCallback((id: string) => {
-    setLines((prev) => prev.filter((l) => l.id !== id));
-    createClient().from('cart_items').delete().eq('id', id).then();
-  }, []);
+  const removeLine = useCallback((id: string) => updateQuantity(id, 0), [updateQuantity]);
 
   const clearCart = useCallback(() => {
     setLines([]);
-    if (tableIdRef.current) {
-      createClient().from('cart_items').delete().eq('table_id', tableIdRef.current).then();
-    }
-  }, []);
+    const tableId = tableIdRef.current;
+    if (tableId) void save(() => supabase.from('cart_items').delete().eq('table_id', tableId));
+  }, [supabase, save]);
 
   const setGuestName = useCallback(
     (name: string) => {
@@ -341,16 +328,14 @@ export function CartProvider({
       window.localStorage.setItem(guestNameKey(tableNumber), trimmed);
       setIdentity((prev) => (prev ? { ...prev, guestName: trimmed } : prev));
       setLines((prev) => prev.map((l) => (l.guestId === identity.guestId ? { ...l, guestName: trimmed } : l)));
-      if (tableIdRef.current) {
-        createClient()
-          .from('cart_items')
-          .update({ guest_name: trimmed })
-          .eq('table_id', tableIdRef.current)
-          .eq('guest_id', identity.guestId)
-          .then();
+      const tableId = tableIdRef.current;
+      if (tableId) {
+        void save(() =>
+          supabase.from('cart_items').update({ guest_name: trimmed }).eq('table_id', tableId).eq('guest_id', identity.guestId)
+        );
       }
     },
-    [identity, tableNumber]
+    [identity, tableNumber, supabase, save]
   );
 
   const totalItems = useMemo(() => lines.reduce((n, l) => n + l.quantity, 0), [lines]);

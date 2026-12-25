@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { createGuestClient, isUuid } from '@/lib/supabase/guest';
 import type { OrderStatus } from '@/types/database';
 import { addonLabels } from '@/lib/orderAddons';
 
@@ -25,7 +25,8 @@ export interface OrderView {
 /** Used by the customer status screen — looked up by order id + table number together
  *  so a stray/guessed order id for the wrong table doesn't resolve. */
 export async function getOrderForTable(orderId: string, tableNumber: string): Promise<OrderView | null> {
-  const supabase = await createClient();
+  if (!isUuid(orderId)) return null;
+  const supabase = createGuestClient({ order: orderId });
 
   const { data: order, error: orderError } = await supabase
     .from('orders')
@@ -59,7 +60,3 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
     })),
   };
 }
-
-// getTableRunningTotal moved to lib/data/tableRunningTotal.ts — it has no
-// server-only imports (unlike this file, via createClient), so it can be
-// value-imported from client components for live refetching.

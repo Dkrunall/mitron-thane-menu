@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { createGuestClient } from '@/lib/supabase/guest';
 
 export interface OrderFeedbackView {
   rating: number;
@@ -8,7 +8,7 @@ export interface OrderFeedbackView {
 /** Used by the status screen to decide whether to show the rating prompt
  *  or a "thanks, already rated" state — e.g. after a page refresh. */
 export async function getFeedbackForOrder(orderId: string): Promise<OrderFeedbackView | null> {
-  const supabase = await createClient();
+  const supabase = createGuestClient({ order: orderId });
 
   const { data, error } = await supabase
     .from('order_feedback')

@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createGuestClient } from '@/lib/supabase/guest';
 import { ActionError, toActionResult, type ActionResult } from '@/lib/actions/errors';
 import { getActiveBeverageMenu, isCategoryVisible } from '@/lib/data/beverageMenu';
 import type { BeverageMenu } from '@/types/database';
@@ -31,7 +31,7 @@ export async function placeOrder(tableNumber: string): Promise<ActionResult> {
 }
 
 async function placeOrderUnsafe(tableNumber: string) {
-  const supabase = await createClient();
+  const supabase = createGuestClient({ table: tableNumber });
 
   const { data: table, error: tableError } = await supabase
     .from('tables')

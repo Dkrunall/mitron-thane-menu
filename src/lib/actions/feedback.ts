@@ -1,6 +1,6 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import { createGuestClient } from '@/lib/supabase/guest';
 import { ActionError, toActionResult, type ActionResult } from '@/lib/actions/errors';
 
 const GENERIC_FAILURE_MESSAGE = 'Something went wrong submitting your rating. Please try again.';
@@ -20,7 +20,7 @@ async function submitOrderFeedbackUnsafe(orderId: string, rating: number, commen
     throw new ActionError('Please choose a rating between 1 and 5 stars.');
   }
 
-  const supabase = await createClient();
+  const supabase = createGuestClient({ order: orderId });
 
   const { data: order, error: orderError } = await supabase
     .from('orders')
