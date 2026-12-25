@@ -33,12 +33,13 @@ async function updateOrderItemStatusUnsafe(orderItemId: string, status: OrderSta
     .from('order_items')
     .select('status, order_id')
     .eq('id', orderItemId)
+    .is('cancelled_at', null)
     .maybeSingle();
   if (fetchError) {
     console.error('updateOrderItemStatus failed:', fetchError);
     throw new ActionError('Could not update item status.');
   }
-  if (!item) throw new ActionError('That item no longer exists.');
+  if (!item) throw new ActionError('That item was cancelled.');
 
   const expectedNext = NEXT_STATUS[item.status];
   if (status !== expectedNext) {
@@ -53,6 +54,7 @@ async function updateOrderItemStatusUnsafe(orderItemId: string, status: OrderSta
       .update({ status })
       .eq('id', orderItemId)
       .eq('status', item.status)
+      .is('cancelled_at', null)
       .select('id')
       .maybeSingle();
 
@@ -86,7 +88,8 @@ async function advanceOrderItemsUnsafe(orderId: string) {
   const { data: items, error: fetchError } = await supabase
     .from('order_items')
     .select('status')
-    .eq('order_id', orderId);
+    .eq('order_id', orderId)
+    .is('cancelled_at', null);
   if (fetchError) {
     console.error('advanceOrderItems failed:', fetchError);
     throw new ActionError('Could not update order status.');
@@ -105,7 +108,8 @@ async function advanceOrderItemsUnsafe(orderId: string) {
       .from('order_items')
       .update({ status: next })
       .eq('order_id', orderId)
-      .eq('status', current);
+      .eq('status', current)
+      .is('cancelled_at', null);
 
     if (error) {
       console.error('advanceOrderItems failed:', error);

@@ -431,6 +431,7 @@ function TeamDevices({ team }: { team: StaffDevices[] }) {
 
 const EVENT_LABEL: Record<NotificationEvent, string> = {
   new_order: 'New order',
+  order_corrected: 'Order changed',
   service_request: 'Waiter / bill',
   order_ready: 'Ready to serve',
   announcement: 'Announcement',

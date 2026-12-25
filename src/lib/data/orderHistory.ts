@@ -11,6 +11,19 @@ export interface OrderHistoryItem {
   priceAtOrder: number;
   /** "Chicken, Seafood" — add-ons on this line (price already in priceAtOrder). */
   addons: string;
+  status: OrderStatus;
+  /** Taken off the order by staff: not counted in the total. */
+  cancelled: boolean;
+}
+
+export interface OrderHistoryChange {
+  id: string;
+  itemName: string;
+  from: number;
+  to: number;
+  reason: string;
+  by: string;
+  at: string;
 }
 
 export interface OrderHistoryEntry {
@@ -19,7 +32,10 @@ export interface OrderHistoryEntry {
   status: OrderStatus;
   createdAt: string;
   servedAt: string | null;
+  cancelled: boolean;
   items: OrderHistoryItem[];
+  /** Corrections made by staff, oldest first. */
+  changes: OrderHistoryChange[];
   total: number;
 }
 
@@ -42,8 +58,9 @@ export async function fetchOrderHistory(
   let query = supabase
     .from('orders')
     .select(
-      `id, status, created_at, served_at, tables!inner ( table_number ),
-       order_items ( id, quantity, notes, price_at_order, addons, menu_items ( name ), menu_item_variants ( label ) )`
+      `id, status, created_at, served_at, cancelled_at, tables!inner ( table_number ),
+       order_items ( id, quantity, notes, price_at_order, status, cancelled_at, addons, menu_items ( name ), menu_item_variants ( label ) ),
+       order_changes ( id, item_name, from_quantity, to_quantity, reason, changed_by_name, created_at )`
     )
     .order('created_at', { ascending: false });
 
@@ -75,6 +92,8 @@ export async function fetchOrderHistory(
       notes: i.notes,
       priceAtOrder: Number(i.price_at_order),
       addons: addonLabels(i.addons),
+      status: i.status,
+      cancelled: i.cancelled_at !== null,
     }));
     return {
       id: o.id,
@@ -82,8 +101,20 @@ export async function fetchOrderHistory(
       status: o.status,
       createdAt: o.created_at,
       servedAt: o.served_at,
+      cancelled: o.cancelled_at !== null,
       items,
-      total: items.reduce((n, i) => n + i.priceAtOrder * i.quantity, 0),
+      changes: (o.order_changes ?? [])
+        .map((c) => ({
+          id: c.id,
+          itemName: c.item_name,
+          from: c.from_quantity,
+          to: c.to_quantity,
+          reason: c.reason,
+          by: c.changed_by_name,
+          at: c.created_at,
+        }))
+        .sort((a, b) => a.at.localeCompare(b.at)),
+      total: items.filter((i) => !i.cancelled).reduce((n, i) => n + i.priceAtOrder * i.quantity, 0),
     };
   });
 }

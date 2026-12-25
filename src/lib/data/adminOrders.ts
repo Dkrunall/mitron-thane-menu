@@ -15,6 +15,8 @@ export interface AdminOrderItem {
   /** Per-item kitchen status — the order's own `status` is derived from
    *  these (see 0011_order_item_status.sql), not set directly. */
   status: OrderStatus;
+  /** Taken off the order by staff (0029): shown crossed out, not counted. */
+  cancelled: boolean;
 }
 
 export interface AdminOrder {
@@ -36,9 +38,10 @@ export async function fetchActiveOrders(supabase: SupabaseClient<Database>): Pro
     .from('orders')
     .select(
       `id, status, created_at, served_at, tables ( table_number ),
-       order_items ( id, quantity, notes, price_at_order, status, addons, menu_items ( name ), menu_item_variants ( label ) )`
+       order_items ( id, quantity, notes, price_at_order, status, cancelled_at, addons, menu_items ( name ), menu_item_variants ( label ) )`
     )
     .neq('status', 'served')
+    .is('cancelled_at', null)
     .order('created_at', { ascending: true });
 
   if (error) throw error;
@@ -58,6 +61,7 @@ export async function fetchActiveOrders(supabase: SupabaseClient<Database>): Pro
       priceAtOrder: Number(i.price_at_order),
       addons: addonLabels(i.addons),
       status: i.status,
+      cancelled: i.cancelled_at !== null,
     })),
   }));
 }

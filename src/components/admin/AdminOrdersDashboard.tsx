@@ -25,7 +25,8 @@ import {
   vibrateIfSupported,
 } from '@/lib/alerts';
 import { BellIcon, BellOffIcon, CheckIcon, ConciergeBellIcon, DocumentIcon, WarningIcon } from '@/components/icons';
-import type { AdminRole, ServiceRequestType } from '@/types/database';
+import type { AdminRole, OrderChangeRow, ServiceRequestType } from '@/types/database';
+import { CorrectOrderPanel } from './CorrectOrderPanel';
 import { fetchTodaysAssignments, type TableAssignment } from '@/lib/data/captainTables';
 import Link from 'next/link';
 
@@ -104,10 +105,12 @@ function ItemStatusButton({
 function OrderCard({
   order,
   soundOn,
+  canChangeServed,
   onChanged,
   onError,
 }: {
   order: AdminOrder;
+  canChangeServed: boolean;
   soundOn: boolean;
   onChanged: () => Promise<void>;
   onError: (message: string) => void;
@@ -115,7 +118,8 @@ function OrderCard({
   const [isPending, startTransition] = useTransition();
   const [localStatus, setLocalStatus] = useOptimistic(order.status);
   const nextStatus = NEXT_STATUS[localStatus];
-  const total = order.items.reduce((n, i) => n + i.priceAtOrder * i.quantity, 0);
+  const [correcting, setCorrecting] = useState(false);
+  const total = order.items.filter((i) => !i.cancelled).reduce((n, i) => n + i.priceAtOrder * i.quantity, 0);
 
   const [now, setNow] = useState(() => Date.now());
   const lastStaleAlertRef = useRef(0);
@@ -176,10 +180,10 @@ function OrderCard({
 
       <ul className="mb-4 space-y-2 border-y border-white/5 py-2.5">
         {order.items.map((item) => (
-          <li key={item.id} className="text-xs">
+          <li key={item.id} className={`text-xs ${item.cancelled ? 'opacity-50' : ''}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <span className="font-bold text-zinc-100">
+                <span className={`font-bold text-zinc-100 ${item.cancelled ? 'line-through' : ''}`}>
                   <span className="text-[#ff8a3d] font-extrabold">{item.quantity}×</span> {item.menuItemName}
                 </span>
                 {item.variantLabel ? (
@@ -198,7 +202,11 @@ function OrderCard({
                   </p>
                 ) : null}
               </div>
-              <ItemStatusButton item={item} onChanged={onChanged} onError={onError} />
+              {item.cancelled ? (
+                <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-rose-300">Cancelled</span>
+              ) : (
+                <ItemStatusButton item={item} onChanged={onChanged} onError={onError} />
+              )}
             </div>
           </li>
         ))}
@@ -219,6 +227,24 @@ function OrderCard({
           </button>
         ) : null}
       </div>
+
+      {correcting ? (
+        <CorrectOrderPanel
+          orderId={order.id}
+          lines={order.items}
+          canChangeServed={canChangeServed}
+          onDone={onChanged}
+          onClose={() => setCorrecting(false)}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setCorrecting(true)}
+          className="mt-2 py-1.5 text-[11px] font-semibold text-zinc-400 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-200 cursor-pointer"
+        >
+          Cancel or correct
+        </button>
+      )}
     </div>
   );
 }
@@ -414,6 +440,9 @@ export function AdminOrdersDashboard({
   const [orders, setOrders] = useState(initialOrders);
   const [serviceRequests, setServiceRequests] = useState(initialServiceRequests);
   const [soundOn, setSoundOn] = useState(true);
+  // Corrections made by someone else, until this person dismisses them:
+  // a cancelled order simply leaves the board, which is easy to miss.
+  const [corrections, setCorrections] = useState<OrderChangeRow[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const knownOrderIdsRef = useRef<Set<string> | null>(null);
   const knownServiceRequestIdsRef = useRef<Set<string> | null>(null);
@@ -513,6 +542,13 @@ export function AdminOrdersDashboard({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, () => {
         refetch();
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_changes' }, (payload) => {
+        const change = payload.new as OrderChangeRow;
+        if (change.changed_by === viewer.id || !alertForTableRef.current(change.table_number)) return;
+        setCorrections((prev) => (prev.some((c) => c.id === change.id) ? prev : [...prev, change]));
+        if (soundOnRef.current) playServiceRequestChime();
+        vibrateIfSupported([300, 100, 300]);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, () => {
         refetchServiceRequests();
       })
@@ -524,7 +560,7 @@ export function AdminOrdersDashboard({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [refetch, refetchServiceRequests, refetchAssignments]);
+  }, [refetch, refetchServiceRequests, refetchAssignments, viewer.id]);
 
   // Belt-and-suspenders for the above: if this tablet/phone was
   // backgrounded (screen locked, app-switched) for long enough that its
@@ -571,6 +607,27 @@ export function AdminOrdersDashboard({
             </span>
             <button type="button" onClick={() => setActionError(null)} className="font-bold text-rose-200 hover:text-white cursor-pointer">
               Dismiss
+            </button>
+          </div>
+        ) : null}
+
+        {corrections.length > 0 ? (
+          <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-950/40 p-3 text-xs text-amber-100">
+            <ul className="space-y-1">
+              {corrections.map((c) => (
+                <li key={c.id}>
+                  <strong>Table {c.table_number}</strong> · #{c.order_id.slice(0, 6)} ·{' '}
+                  {c.to_quantity === 0
+                    ? `${c.from_quantity}× ${c.item_name} cancelled`
+                    : `${c.item_name} now ${c.to_quantity}× (was ${c.from_quantity}×)`}{' '}
+                  <span className="text-amber-200/70">
+                    by {c.changed_by_name}: {c.reason}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setCorrections([])} className="shrink-0 py-1 font-bold text-amber-200 hover:text-white cursor-pointer">
+              Got it
             </button>
           </div>
         ) : null}
@@ -683,7 +740,7 @@ export function AdminOrdersDashboard({
                         </div>
                       ) : null}
                       {sitting.map((order) => (
-                        <OrderCard key={order.id} order={order} soundOn={soundOn} onChanged={refetch} onError={setActionError} />
+                        <OrderCard key={order.id} order={order} soundOn={soundOn} canChangeServed={viewer.role === 'manager'} onChanged={refetch} onError={setActionError} />
                       ))}
                     </div>
                   ))}

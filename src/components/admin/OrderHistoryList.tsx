@@ -45,6 +45,9 @@ export function OrderHistoryList({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
         refetch();
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_changes' }, () => {
+        refetch();
+      })
       .subscribe();
 
     return () => {
@@ -67,6 +70,7 @@ export function OrderHistoryList({
     return byId;
   }, [orders, filter.tableNumber]);
 
+  const cancelledCount = orders.filter((o) => o.cancelled).length;
   const totalRevenue = orders.reduce((n, o) => n + o.total, 0);
 
   return (
@@ -74,6 +78,7 @@ export function OrderHistoryList({
       <div className="flex items-center gap-2">
         <span className="glass-pill rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-semibold text-zinc-300">
           {orders.length} order{orders.length === 1 ? '' : 's'}
+          {cancelledCount > 0 ? ` (${cancelledCount} cancelled)` : ''}
         </span>
         <span className="glass-pill rounded-full border border-[#ff6830]/40 bg-[#ff6830]/10 px-3 py-1 text-xs font-bold text-[#ff8a3d]">
           {formatPrice(totalRevenue)} total revenue
@@ -90,6 +95,7 @@ export function OrderHistoryList({
             <OrderHistoryRow
               key={order.id}
               order={order}
+              onChanged={refetch}
               sittingLabel={sittingIndexByOrderId ? `Sitting ${sittingIndexByOrderId.get(order.id)}` : undefined}
             />
           ))

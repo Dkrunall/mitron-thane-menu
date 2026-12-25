@@ -148,6 +148,7 @@ export interface Database {
           status: OrderStatus;
           created_at: string;
           served_at: string | null;
+          cancelled_at: string | null;
         };
         Insert: {
           id?: string;
@@ -155,6 +156,7 @@ export interface Database {
           status?: OrderStatus;
           created_at?: string;
           served_at?: string | null;
+          cancelled_at?: string | null;
         };
         Update: Partial<Database['public']['Tables']['orders']['Insert']>;
         Relationships: [
@@ -178,6 +180,7 @@ export interface Database {
           price_at_order: number;
           status: OrderStatus;
           addons: OrderLineAddon[];
+          cancelled_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -190,6 +193,7 @@ export interface Database {
           price_at_order: number;
           status?: OrderStatus;
           addons?: OrderLineAddon[];
+          cancelled_at?: string | null;
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['order_items']['Insert']>;
@@ -213,6 +217,21 @@ export interface Database {
             columns: ['variant_id'];
             isOneToOne: false;
             referencedRelation: 'menu_item_variants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      order_changes: {
+        Row: OrderChangeRow;
+        // Written only by correct_order().
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: 'order_changes_order_id_fkey';
+            columns: ['order_id'];
+            isOneToOne: false;
+            referencedRelation: 'orders';
             referencedColumns: ['id'];
           },
         ];
@@ -554,6 +573,10 @@ export interface Database {
         Args: { p_table_number: string; p_cart_item_ids: string[] };
         Returns: string;
       };
+      correct_order: {
+        Args: { p_order_id: string; p_items: { id: string; from: number; to: number }[]; p_reason: string };
+        Returns: boolean;
+      };
       table_running_total: {
         Args: { p_order_id: string };
         Returns: { total_amount: number; order_count: number }[];
@@ -598,7 +621,22 @@ export interface Database {
   };
 }
 
-export type NotificationEvent = 'new_order' | 'service_request' | 'order_ready' | 'announcement' | 'order_status' | 'test';
+export type OrderChangeRow = {
+  id: string;
+  order_id: string;
+  order_item_id: string | null;
+  table_number: string;
+  item_name: string;
+  from_quantity: number;
+  /** 0 = cancelled. */
+  to_quantity: number;
+  reason: string;
+  changed_by: string | null;
+  changed_by_name: string;
+  created_at: string;
+};
+
+export type NotificationEvent = 'new_order' | 'order_corrected' | 'service_request' | 'order_ready' | 'announcement' | 'order_status' | 'test';
 export type NotificationJobStatus = 'pending' | 'sending' | 'done' | 'failed';
 
 export type NotificationJobRow = {

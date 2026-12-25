@@ -11,6 +11,8 @@ export interface OrderItemView {
   priceAtOrder: number;
   /** "Chicken, Seafood" — add-ons on this line (price already in priceAtOrder). */
   addons: string;
+  /** Taken off the order by staff. */
+  cancelled: boolean;
 }
 
 export interface OrderView {
@@ -19,6 +21,7 @@ export interface OrderView {
   status: OrderStatus;
   createdAt: string;
   servedAt: string | null;
+  cancelled: boolean;
   items: OrderItemView[];
 }
 
@@ -30,7 +33,7 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
 
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('id, status, created_at, served_at, tables!inner(table_number)')
+    .select('id, status, created_at, served_at, cancelled_at, tables!inner(table_number)')
     .eq('id', orderId)
     .eq('tables.table_number', tableNumber)
     .maybeSingle();
@@ -39,7 +42,7 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
 
   const { data: items, error: itemsError } = await supabase
     .from('order_items')
-    .select('id, quantity, notes, price_at_order, addons, menu_items(name), menu_item_variants(label)')
+    .select('id, quantity, notes, price_at_order, addons, cancelled_at, menu_items(name), menu_item_variants(label)')
     .eq('order_id', orderId);
   if (itemsError) throw itemsError;
 
@@ -49,6 +52,7 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
     status: order.status,
     createdAt: order.created_at,
     servedAt: order.served_at,
+    cancelled: order.cancelled_at !== null,
     items: (items ?? []).map((i) => ({
       id: i.id,
       menuItemName: i.menu_items?.name ?? 'Item',
@@ -57,6 +61,7 @@ export async function getOrderForTable(orderId: string, tableNumber: string): Pr
       notes: i.notes,
       priceAtOrder: Number(i.price_at_order),
       addons: addonLabels(i.addons),
+      cancelled: i.cancelled_at !== null,
     })),
   };
 }

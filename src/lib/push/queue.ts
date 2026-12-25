@@ -128,6 +128,7 @@ interface Recipient {
 type PrefKey = 'new_orders' | 'service_requests' | 'order_ready' | 'announcements';
 const PREF_FOR_EVENT: Partial<Record<NotificationEvent, PrefKey>> = {
   new_order: 'new_orders',
+  order_corrected: 'new_orders',
   service_request: 'service_requests',
   order_ready: 'order_ready',
   announcement: 'announcements',
@@ -135,7 +136,7 @@ const PREF_FOR_EVENT: Partial<Record<NotificationEvent, PrefKey>> = {
 
 /**
  * Who on staff gets a table alert:
- *  - new order / call waiter / bill: managers and kitchen for every table;
+ *  - new order / corrected order / call waiter / bill: managers and kitchen for every table;
  *    a captain only for the tables they picked today (same rule as what
  *    they can see, 0019_captains.sql);
  *  - order ready: the table's captain and managers (kitchen sent it);

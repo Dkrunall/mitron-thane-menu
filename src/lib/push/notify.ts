@@ -118,6 +118,49 @@ export async function runAndNotifyOnStatusChange<T>(
   return result;
 }
 
+/**
+ * Staff cancelled an order or changed what's on it: the kitchen, managers
+ * and the table's captain need to know, and so does the guest. Never throws:
+ * the change is already saved.
+ */
+export async function notifyOrderCorrected(supabase: SupabaseClient<Database>, orderId: string, cancelled: boolean) {
+  try {
+    const { data: order } = await supabase
+      .from('orders')
+      .select('table_id, tables ( table_number )')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (!order) return;
+    const table = order.tables.table_number;
+    const id = crypto.randomUUID();
+    enqueueNotification({
+      audience: 'staff',
+      event: 'order_corrected',
+      dedupeKey: `order_corrected:staff:${id}`,
+      title: cancelled ? `Order cancelled — Table ${table}` : `Order changed — Table ${table}`,
+      body: `Order #${shortId(orderId)} · tap to open Live Orders`,
+      tag: `order-corrected-${orderId}`,
+      url: STAFF_URL,
+      tableId: order.table_id,
+      orderId,
+      ttlMinutes: 60,
+    });
+    enqueueNotification({
+      audience: 'guest',
+      event: 'order_corrected',
+      dedupeKey: `order_corrected:guest:${id}`,
+      title: cancelled ? 'Your order was cancelled' : 'Your order was changed',
+      body: `Table ${table} — tap to see it, or ask our staff.`,
+      tag: `order-corrected-${orderId}`,
+      url: `/order/status?table=${table}&order=${orderId}`,
+      orderId,
+      ttlMinutes: 60,
+    });
+  } catch (err) {
+    console.error('[push] correction alert failed:', err);
+  }
+}
+
 /** Manager announcement to every staff device (each person can mute these). */
 export function notifyAnnouncement(id: string, title: string, body: string) {
   enqueueNotification({

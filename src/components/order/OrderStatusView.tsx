@@ -19,7 +19,7 @@ import {
   showBrowserNotification,
   vibrateIfSupported,
 } from '@/lib/alerts';
-import { BellIcon, BellOffIcon, ClipboardIcon, SparkleIcon } from '@/components/icons';
+import { BellIcon, BellOffIcon, ClipboardIcon, CloseIcon, SparkleIcon } from '@/components/icons';
 import { OrderFeedbackForm } from './OrderFeedbackForm';
 import { ServiceRequestButtons } from './ServiceRequestButtons';
 import { InstallPromptBanner } from './InstallPromptBanner';
@@ -180,9 +180,25 @@ export function OrderStatusView({
 
   const refetchStatus = useCallback(async () => {
     try {
-      const { data, error } = await supabase.from('orders').select('status, served_at').eq('id', order.id).maybeSingle();
+      const { data, error } = await supabase
+        .from('orders')
+        .select('status, served_at, cancelled_at, order_items ( id, quantity, cancelled_at )')
+        .eq('id', order.id)
+        .maybeSingle();
       if (error) throw error;
-      if (data) applyStatusUpdate(data);
+      if (!data) return;
+      const cancelled = data.cancelled_at !== null;
+      if (!cancelled) applyStatusUpdate(data);
+      // Staff may have taken dishes off or lowered a quantity.
+      const saved = new Map(data.order_items.map((i) => [i.id, i]));
+      setOrder((prev) => ({
+        ...prev,
+        cancelled,
+        items: prev.items.map((item) => {
+          const now = saved.get(item.id);
+          return now ? { ...item, quantity: now.quantity, cancelled: now.cancelled_at !== null } : item;
+        }),
+      }));
     } catch (err) {
       console.error('Failed to refresh order status:', err);
     }
@@ -219,6 +235,9 @@ export function OrderStatusView({
   useGuestLive(supabase, tableId ? `guest-orders:${tableId}` : null, refetchRunningTotal, null);
   useGuestLive(supabase, `guest-order:${order.id}`, refetchStatus, null);
 
+  /** Nothing more will happen to this order. */
+  const isOver = order.cancelled || order.status === 'served';
+
   const refetchAll = useCallback(() => {
     refetchStatus();
     refetchRunningTotal();
@@ -227,12 +246,12 @@ export function OrderStatusView({
   useRefetchOnFocus(refetchAll);
 
   useEffect(() => {
-    if (order.status === 'served') return;
+    if (isOver) return;
     const interval = setInterval(refetchAll, STATUS_POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [order.status, refetchAll]);
+  }, [isOver, refetchAll]);
 
-  const total = order.items.reduce((n, i) => n + i.priceAtOrder * i.quantity, 0);
+  const total = order.items.filter((i) => !i.cancelled).reduce((n, i) => n + i.priceAtOrder * i.quantity, 0);
 
   return (
     <div className="flex flex-col min-h-screen px-4 pt-3 pb-8 space-y-4">
@@ -266,7 +285,9 @@ export function OrderStatusView({
       <div className="flex flex-col items-center text-center pt-2 pb-1 space-y-2">
         {/* Gradient Icon Badge (Lightning bolt for preparing) */}
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ff5722_0%,#e91e63_100%)] shadow-[0_10px_28px_rgba(255,87,34,0.4)] transition-all">
-          {order.status === 'served' ? (
+          {order.cancelled ? (
+            <CloseIcon className="h-7 w-7 text-black" />
+          ) : order.status === 'served' ? (
             <SparkleIcon className="h-7 w-7 text-black" />
           ) : order.status === 'ready' ? (
             <BellIcon className="h-7 w-7 text-black" />
@@ -281,12 +302,14 @@ export function OrderStatusView({
 
         {/* Status Title */}
         <h1 className="display text-3xl sm:text-4xl text-white tracking-wider font-normal uppercase">
-          {order.status === 'placed' ? 'ORDER PLACED' : order.status.toUpperCase()}
+          {order.cancelled ? 'ORDER CANCELLED' : order.status === 'placed' ? 'ORDER PLACED' : order.status.toUpperCase()}
         </h1>
 
         {/* Subtitle */}
         <p className="text-xs sm:text-sm text-zinc-400 font-normal max-w-xs">
-          {order.status === 'served'
+          {order.cancelled
+            ? 'Our staff cancelled this order. Please ask them if you have any questions.'
+            : order.status === 'served'
             ? 'Thank you for dining with Mitron Thane. Enjoy your meal!'
             : order.status === 'ready'
             ? `Our staff is serving your items to Table ${order.tableNumber}.`
@@ -297,9 +320,9 @@ export function OrderStatusView({
       </div>
 
       {/* 4-Step Timeline Stepper matching reference design */}
-      <StatusStepper status={order.status} />
+      {order.cancelled ? null : <StatusStepper status={order.status} />}
 
-      {notificationPermission === 'default' && order.status !== 'served' ? (
+      {notificationPermission === 'default' && !isOver ? (
         <button
           type="button"
           onClick={async () => {
@@ -312,19 +335,19 @@ export function OrderStatusView({
           Notify me when my order is ready
         </button>
       ) : null}
-      {notificationPermission === 'granted' && order.status !== 'served' ? (
+      {notificationPermission === 'granted' && !isOver ? (
         <p className="flex items-center justify-center gap-1.5 text-[11px] text-emerald-300/70 text-center">
           <BellIcon className="h-3 w-3 shrink-0" />
           We&apos;ll notify you even if you leave this page.
         </p>
       ) : null}
-      {notificationPermission === 'unsupported' && order.status !== 'served' ? (
+      {notificationPermission === 'unsupported' && !isOver ? (
         <p className="flex items-center justify-center gap-1.5 text-[11px] text-amber-200/60 text-center">
           <BellOffIcon className="h-3 w-3 shrink-0" />
           Keep this page open — you&apos;ll hear a chime when your order is ready.
         </p>
       ) : null}
-      {order.status !== 'served' ? (
+      {!isOver ? (
         <button
           type="button"
           onClick={() => {
@@ -356,7 +379,7 @@ export function OrderStatusView({
               key={item.id}
               className="rounded-2xl border border-white/[0.07] bg-[#121215] px-4 py-3.5 flex items-center justify-between shadow-md"
             >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className={`flex items-center gap-3 ${item.cancelled ? 'line-through opacity-50' : ''}  min-w-0 flex-1`}>
                 <span className="text-xs font-bold text-zinc-400 shrink-0">
                   {item.quantity}×
                 </span>
@@ -375,7 +398,9 @@ export function OrderStatusView({
                 </div>
               </div>
 
-              {showPrices ? (
+              {item.cancelled ? (
+                <span className="ml-3 shrink-0 text-xs font-bold text-rose-300">Cancelled</span>
+              ) : showPrices ? (
                 <span className="text-sm sm:text-base font-black text-[#f97316] shrink-0 ml-3">
                   {formatPrice(item.priceAtOrder * item.quantity)}
                 </span>
@@ -408,7 +433,7 @@ export function OrderStatusView({
       </div>
 
       {/* Order feedback form (when served) */}
-      {order.status === 'served' && !hasFeedback ? (
+      {order.status === 'served' && !order.cancelled && !hasFeedback ? (
         <div className="pt-2">
           <OrderFeedbackForm orderId={order.id} />
         </div>
