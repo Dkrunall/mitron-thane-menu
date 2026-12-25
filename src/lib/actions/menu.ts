@@ -143,6 +143,8 @@ export async function setShowPrices(show: boolean): Promise<ActionResult> {
 // ── Menu items ───────────────────────────────────────────────────────────
 
 export interface MenuItemVariantInput {
+  /** Set for a size that already exists, so it's changed in place. */
+  id?: string;
   label: string;
   price: number;
 }
@@ -238,32 +240,13 @@ export async function updateMenuItem(id: string, input: MenuItemInput): Promise<
       .eq('id', id);
     if (error) throw error;
 
-    // Replace-all is simplest and safe here: variants have no independent
-    // identity customers reference elsewhere (order_items snapshots the
-    // price at order time) — *except* order_items.variant_id itself, which
-    // still points at the row (FK RESTRICT, no ON DELETE clause), so a
-    // variant that's ever been ordered can't be deleted this way.
-    const { error: deleteError } = await supabase.from('menu_item_variants').delete().eq('menu_item_id', id);
-    if (deleteError) {
-      if (isForeignKeyViolation(deleteError)) {
-        throw new ActionError(
-          "Can't update this item's serving sizes — one of the existing ones has already been ordered, and order history needs to keep referencing it. Mark this item \"Sold Out\" and add a replacement item instead."
-        );
-      }
-      throw deleteError;
-    }
-
-    if (input.variants.length > 0) {
-      const { error: insertError } = await supabase.from('menu_item_variants').insert(
-        input.variants.map((v, i) => ({
-          menu_item_id: id,
-          label: v.label.trim(),
-          price: v.price,
-          sort_order: i,
-        }))
-      );
-      if (insertError) throw insertError;
-    }
+    // Changes sizes in place, all or nothing; one that was ordered before
+    // and is now removed gets switched off, not deleted (0026).
+    const { error: sizesError } = await supabase.rpc('save_item_sizes', {
+      p_item_id: id,
+      p_sizes: input.variants.map((v) => ({ id: v.id ?? null, label: v.label.trim(), price: v.price })),
+    });
+    if (sizesError) throw sizesError;
 
     revalidatePath('/admin/menu');
     revalidatePath('/order');

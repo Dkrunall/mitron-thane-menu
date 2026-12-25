@@ -231,16 +231,20 @@ export function CartProvider({
         if (existing) {
           const nextQuantity = existing.quantity + input.quantity;
           setLines((prev) => prev.map((l) => (l.id === existing.id ? { ...l, quantity: nextQuantity } : l)));
-          const { error } = await supabase
+          const { data: updated, error } = await supabase
             .from('cart_items')
-            .update({ quantity: nextQuantity, updated_at: new Date().toISOString() })
-            .eq('id', existing.id);
+            .update({ quantity: nextQuantity })
+            .eq('id', existing.id)
+            .select('id');
           if (error) {
             console.error('Failed to update cart line:', error);
             setLines((prev) => prev.map((l) => (l.id === existing.id ? { ...l, quantity: existing.quantity } : l)));
             return false;
           }
-          return true;
+          if (updated.length > 0) return true;
+          // The line is gone (ordered, or the cart expired) and this phone
+          // hadn't heard yet: show the real cart and add a fresh line.
+          await refetchCart();
         }
 
         const id = crypto.randomUUID();
@@ -296,7 +300,7 @@ export function CartProvider({
         }, 150);
       });
     },
-    [identity]
+    [identity, refetchCart]
   );
 
   const updateQuantity = useCallback((id: string, quantity: number) => {
@@ -307,8 +311,16 @@ export function CartProvider({
       return;
     }
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, quantity } : l)));
-    supabase.from('cart_items').update({ quantity, updated_at: new Date().toISOString() }).eq('id', id).then();
-  }, []);
+    supabase
+      .from('cart_items')
+      .update({ quantity })
+      .eq('id', id)
+      .select('id')
+      .then(({ data, error }) => {
+        // Not saved, or the line is gone: show what the table's cart really is.
+        if (error || data.length === 0) void refetchCart();
+      });
+  }, [refetchCart]);
 
   const removeLine = useCallback((id: string) => {
     setLines((prev) => prev.filter((l) => l.id !== id));

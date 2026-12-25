@@ -118,6 +118,7 @@ export interface Database {
           label: string;
           price: number;
           sort_order: number;
+          is_active: boolean;
           created_at: string;
         };
         Insert: {
@@ -125,6 +126,7 @@ export interface Database {
           menu_item_id: string;
           label: string;
           price: number;
+          is_active?: boolean;
           sort_order?: number;
           created_at?: string;
         };
@@ -551,6 +553,10 @@ export interface Database {
       place_order: {
         Args: { p_table_number: string; p_cart_item_ids: string[] };
         Returns: string;
+      };
+      save_item_sizes: {
+        Args: { p_item_id: string; p_sizes: { id: string | null; label: string; price: number }[] };
+        Returns: undefined;
       };
       is_manager: {
         Args: Record<string, never>;

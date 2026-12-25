@@ -5,7 +5,7 @@ import type { BeverageMenu, Database } from '@/types/database';
 
 const ITEM_COLUMNS = `id, category_id, name, description, price, image_url,
          dietary_type, is_alcoholic, is_available, sort_order, allergens,
-         menu_item_variants ( id, label, price, sort_order )`;
+         menu_item_variants ( * )`;
 
 interface ItemRow {
   id: string;
@@ -19,7 +19,7 @@ interface ItemRow {
   is_available: boolean;
   sort_order: number;
   allergens: string[] | null;
-  menu_item_variants: { id: string; label: string; price: number; sort_order: number }[] | null;
+  menu_item_variants: { id: string; label: string; price: number; sort_order: number; is_active?: boolean }[] | null;
 }
 
 /** Add-ons by category id and by dish id (menu_addons is a handful of rows). */
@@ -64,6 +64,8 @@ function toMenuItem(item: ItemRow, addons: AddonIndex): MenuItem {
     allergens: item.allergens ?? [],
     addons: [...(addons.byCategory.get(item.category_id) ?? []), ...(addons.byItem.get(item.id) ?? [])],
     variants: (item.menu_item_variants ?? [])
+      // Switched off by a manager (kept only for order history).
+      .filter((v) => v.is_active !== false)
       .map((v) => ({ id: v.id, label: v.label, price: Number(v.price), sortOrder: v.sort_order }))
       .sort((a, b) => a.sortOrder - b.sortOrder),
   };

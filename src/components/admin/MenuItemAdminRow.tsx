@@ -48,7 +48,7 @@ export function MenuItemAdminRow({ item, categoryId }: { item: MenuItem; categor
             isAlcoholic: item.isAlcoholic,
             isAvailable: item.isAvailable,
             sortOrder: item.sortOrder,
-            variants: item.variants.map((v) => ({ label: v.label, price: v.price })),
+            variants: item.variants.map((v) => ({ id: v.id, label: v.label, price: v.price })),
             allergens: item.allergens,
           }}
           onDone={() => setEditing(false)}

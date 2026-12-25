@@ -47,7 +47,7 @@ async function placeOrderUnsafe(tableNumber: string) {
     .select('id, menu_item_id, variant_id, quantity, notes')
     .eq('table_id', table.id);
   if (cartError) throw cartError;
-  if (!cartRows || cartRows.length === 0) throw new ActionError('Your cart is empty.');
+  if (!cartRows || cartRows.length === 0) throw new ActionError('Your cart is empty. Items left for a long time are cleared, so please add them again.');
 
   const menuItemIds = [...new Set(cartRows.map((l) => l.menu_item_id))];
   const variantIds = [...new Set(cartRows.map((l) => l.variant_id).filter((id): id is string => !!id))];
